@@ -3604,7 +3604,7 @@
         }
         function updateChatBadge() {
             const badge = document.getElementById('chatBadge');
-            const count = activeUser ? Object.values(myChats).filter((c) => isUnread(c.members.find((m) => m !== activeUser.uid))).length +
+            const count = activeUser ? Object.values(myChats).map((c) => c.members.find((m) => m !== activeUser.uid)).filter((uid) => relation(uid) === 'friends' && isUnread(uid)).length +
                 Object.values(friendships).filter((f) => f.status === 'pending' && f.from !== activeUser.uid).length : 0;
             badge.textContent = count;
             badge.style.display = count ? '' : 'none';
