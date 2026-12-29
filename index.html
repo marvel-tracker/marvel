@@ -760,6 +760,7 @@
             addedTitles = data.added || [];
             hiddenByAdmin = data.hidden || [];
             addNewTitles();
+            fixThunderbolts();
             migrateLists();
         }
 
@@ -1778,6 +1779,21 @@
             });
             var at = full.findIndex(function(m) { return m.title === title; });
             return full.slice(0, Math.max(at, 0)).map(function(m) { return m.title; });
+        }
+
+        // תיקון חד פעמי: ת'אנדרבולטס שעבר לסוף הרשימה אחרי שחזור
+        function fixThunderbolts() {
+            var flag = 'fix:thunderbolts';
+            if (addedTitles.indexOf(flag) !== -1) return;
+            addedTitles.push(flag);
+            var from = moviesData.findIndex(function(m) { return m.title === "ת'אנדרבולטס*"; });
+            if (from === -1) return;
+            var watchedNow = moviesData.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; });
+            var movie = moviesData.splice(from, 1)[0];
+            var after = moviesData.findIndex(function(m) { return m.title === "קפטן אמריקה: עולם חדש מופלא"; });
+            moviesData.splice(after === -1 ? from : after + 1, 0, movie);
+            moviesData.forEach(function(m, i) { m.id = i + 1; });
+            watchedMovies = watchedNow.map(function(m) { return m.id; });
         }
 
         function receiveSharedMovies(items) {
