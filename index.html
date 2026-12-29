@@ -2897,6 +2897,23 @@
         let newAccountName = '';
         const nameInput = document.getElementById('profileName');
         const profileDoc = (uid) => doc(db, 'profiles', uid);
+        const nameButton = document.getElementById('profileNameSave');
+        // יש שם שמור: השדה נעול והכפתור הוא "שינוי שם"
+        function setNameMode(editing) {
+            nameInput.readOnly = !editing;
+            nameInput.style.opacity = editing ? '1' : '.7';
+            nameButton.textContent = editing ? 'שמירת שם' : 'שינוי שם';
+        }
+        setNameMode(true);
+        document.getElementById('accountProfileToggle').addEventListener('click', () => {
+            if (!nameInput.readOnly && nameInput.dataset.saved) nameInput.value = nameInput.dataset.saved;
+            setNameMode(!nameInput.dataset.saved);
+        });
+        function showSavedName(name) {
+            nameInput.value = name;
+            nameInput.dataset.saved = name;
+            setNameMode(!name);
+        }
         document.getElementById('accountCreate').addEventListener('click', () => { newAccountName = document.getElementById('accountName').value.trim(); });
         window.loadUsers = async () => (await getDocs(collection(db, 'profiles'))).docs.map((d) => d.data());
         async function saveProfile(user, name) {
@@ -2905,7 +2922,7 @@
             await setDoc(profileDoc(user.uid), data, { merge: true });
         }
         async function registerProfile(user) {
-            nameInput.value = '';
+            showSavedName('');
             const name = newAccountName;
             newAccountName = '';
             document.getElementById('accountName').value = '';
@@ -2919,16 +2936,18 @@
                 if (!history.length || now - Math.max(...history) > 60000 || !old.logins) {
                     await setDoc(profileDoc(user.uid), { email: user.email, logins: arrayUnion(...(old.logins ? [now] : [...history, now])) }, { merge: true });
                 }
-                if (activeUser && activeUser.uid === user.uid) nameInput.value = name || old.name || '';
+                if (activeUser && activeUser.uid === user.uid) showSavedName(name || old.name || '');
             } catch (error) { console.error(error); }
         }
-        document.getElementById('profileNameSave').addEventListener('click', async () => {
-            if (!activeUser || !nameInput.value.trim()) return;
+        nameButton.addEventListener('click', async () => {
+            if (nameInput.readOnly) { setNameMode(true); nameInput.focus(); nameInput.select(); return; }
+            const name = nameInput.value.trim();
+            if (!activeUser || !name) return;
             try {
-                await saveProfile(activeUser, nameInput.value.trim());
+                await saveProfile(activeUser, name);
+                showSavedName(name);
                 window.showToast('השם נשמר', 'fas fa-check-circle text-green-400');
             } catch (error) { window.showToast('השם לא נשמר (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
-            closeProfileModal();
         });
         function watchSharedLists() {
             stopShared = onSnapshot(sharedDoc,
