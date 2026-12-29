@@ -1751,6 +1751,72 @@
             parent.appendChild(view); // נסגר יחד עם חלון המשתמשים
         }
 
+        function banEndText(until) {
+            return until === 0 ? 'לצמיתות' : 'עד ' + new Date(until).toLocaleString('he-IL');
+        }
+
+        function banControls(u, ban) {
+            var box = document.createElement('div');
+            box.className = 'ban-box';
+            box.style.cssText = 'margin-top:8px';
+            var buttonStyle = 'display:block;width:100%;padding:10px;border-radius:10px;font-size:15px;font-weight:800;color:#fff;';
+            function button(text, color, action) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = text;
+                b.style.cssText = buttonStyle + 'margin-top:8px;background:' + color;
+                b.onclick = action;
+                return b;
+            }
+            function run(promise, done) {
+                promise.then(function() {
+                    showToast(done, 'fas fa-check-circle text-green-400');
+                    openUsersModal();
+                }).catch(function(error) {
+                    showToast('לא הצליח. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                });
+            }
+            if (ban && (ban.until === 0 || ban.until > Date.now())) {
+                var status = document.createElement('div');
+                status.textContent = '🚫 בבאן ' + banEndText(ban.until);
+                status.style.cssText = 'color:#f87171;font-size:16px;font-weight:800';
+                box.appendChild(status);
+                box.appendChild(button('הסרת באן', '#15803d', function() { run(window.unbanUser(u.uid), 'הבאן הוסר'); }));
+                return box;
+            }
+            var panel = document.createElement('div');
+            panel.style.display = 'none';
+            var line = document.createElement('div');
+            line.style.cssText = 'display:flex;gap:8px;margin-top:8px';
+            var field = 'box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px;';
+            var amount = document.createElement('input');
+            amount.type = 'number';
+            amount.min = '1';
+            amount.value = '1';
+            amount.style.cssText = field + 'width:40%';
+            var unit = document.createElement('select');
+            unit.style.cssText = field + 'width:60%';
+            [['דקות', 60000], ['שעות', 3600000], ['ימים', 86400000]].forEach(function(pair) {
+                var option = document.createElement('option');
+                option.textContent = pair[0];
+                option.value = pair[1];
+                unit.appendChild(option);
+            });
+            unit.value = '86400000';
+            line.appendChild(amount);
+            line.appendChild(unit);
+            panel.appendChild(line);
+            panel.appendChild(button('באן לזמן הזה', '#b91c1c', function() {
+                var count = Number(amount.value);
+                if (!(count > 0)) { showToast('כתבו מספר גדול מ-0', 'fas fa-pen text-amber-400'); return; }
+                run(window.banUser(u.uid, u.email, Math.round(Date.now() + count * Number(unit.value))), 'הבאן ניתן');
+            }));
+            panel.appendChild(button('באן לצמיתות', '#450a0a', function() { run(window.banUser(u.uid, u.email, 0), 'הבאן ניתן'); }));
+            box.appendChild(button('🚫 באן', '#7f1d1d', function() { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; }));
+            box.appendChild(panel);
+            return box;
+        }
+
         function openUsersModal() {
             if (!isOwner || !isAdminLoggedIn || !window.loadUsers) return;
             var old = document.getElementById('usersModal');
@@ -1767,7 +1833,8 @@
             document.body.appendChild(modal);
             modal.querySelector('#usersClose').onclick = function() { modal.remove(); };
 
-            window.loadUsers().then(function(users) {
+            Promise.all([window.loadUsers(), window.loadBans().catch(function() { return {}; })]).then(function(results) {
+                var users = results[0], bans = results[1];
                 users.sort(function(a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
                 modal.querySelector('#usersStatus').textContent = users.length + ' משתמשים (מופיע מי שנכנס מאז העדכון)';
                 users.forEach(function(u) {
@@ -1806,6 +1873,7 @@
                     view.onclick = function() { showUserProfile(u, modal); };
                     row.appendChild(view);
                     row.appendChild(history);
+                    if (u.uid !== window.myUid()) row.appendChild(banControls(u, bans[u.uid]));
                     modal.querySelector('#usersList').appendChild(row);
                 });
             }).catch(function(error) {
@@ -3075,7 +3143,59 @@
             setNameMode(!name);
         }
         document.getElementById('accountCreate').addEventListener('click', () => { newAccountName = document.getElementById('accountName').value.trim(); });
-        window.loadUsers = async () => (await getDocs(collection(db, 'profiles'))).docs.map((d) => d.data());
+        window.loadUsers = async () => (await getDocs(collection(db, 'profiles'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
+        // ===== באנים =====
+        window.myUid = () => (activeUser ? activeUser.uid : null);
+        window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
+        window.banUser = (uid, email, until) => setDoc(doc(db, 'bans', uid), { email, until, created: Date.now() });
+        window.unbanUser = (uid) => deleteDoc(doc(db, 'bans', uid));
+        let stopBan = null, banTimer = null, wasBanned = false;
+        function stopBanWatch() {
+            if (stopBan) { stopBan(); stopBan = null; }
+            clearInterval(banTimer);
+            wasBanned = false;
+            document.getElementById('banScreen')?.remove();
+        }
+        function showBanScreen(ban) {
+            document.getElementById('banScreen')?.remove();
+            const screen = document.createElement('div');
+            screen.id = 'banScreen';
+            screen.dir = 'rtl';
+            screen.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;padding:20px;overflow-y:auto;background:#0b0f19;color:#fff';
+            screen.innerHTML = '<div style="margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:20px;padding:30px 22px">' +
+                '<div style="font-size:60px">🚫</div><h1 style="font-size:28px;font-weight:900;margin:8px 0">אתה בבאן</h1>' +
+                '<p id="banEnd" style="font-size:17px;font-weight:700"></p><p id="banLeft" style="color:#fbbf24;font-size:17px;font-weight:800;margin-top:8px"></p>' +
+                '<button type="button" id="banSignOut" style="width:100%;margin-top:20px;padding:12px;border-radius:10px;background:#262629;border:1px solid #414146;color:#fff;font-weight:800">התנתקות</button></div>';
+            document.body.appendChild(screen);
+            screen.querySelector('#banSignOut').onclick = () => signOut(auth);
+            screen.querySelector('#banEnd').textContent = ban.until === 0 ? 'הבאן הוא לצמיתות' : 'הבאן נגמר בתאריך: ' + new Date(ban.until).toLocaleString('he-IL');
+        }
+        function applyBan(ban) {
+            clearInterval(banTimer);
+            const active = () => ban && (ban.until === 0 || ban.until > Date.now());
+            if (!active()) {
+                if (wasBanned) location.reload(); // הבאן הוסר או נגמר: טוענים את האתר מחדש
+                return;
+            }
+            wasBanned = true;
+            showBanScreen(ban);
+            const tick = () => {
+                if (!active()) { location.reload(); return; }
+                if (ban.until === 0) return;
+                const left = Math.ceil((ban.until - Date.now()) / 1000);
+                const days = Math.floor(left / 86400);
+                const clock = [Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60].map((n) => String(n).padStart(2, '0')).join(':');
+                const target = document.getElementById('banLeft');
+                if (target) target.textContent = 'נשארו: ' + (days ? days + ' ימים ו-' : '') + clock;
+            };
+            tick();
+            banTimer = setInterval(tick, 1000);
+        }
+        function watchBan(user) {
+            stopBan = onSnapshot(doc(db, 'bans', user.uid),
+                (snapshot) => applyBan(snapshot.exists() ? snapshot.data() : null),
+                (error) => console.error(error));
+        }
         async function saveProfile(user, name) {
             const data = { email: user.email, lastSeen: Date.now() };
             if (name) data.name = name;
@@ -3131,6 +3251,7 @@
             if (stopRemoved) { stopRemoved(); stopRemoved = null; }
             window.receiveRemovedTitles(null);
             window.setOwner(false);
+            stopBanWatch();
             const number = ++loadNumber;
             activeUser = user;
             clearTimeout(saveTimer);
@@ -3142,6 +3263,7 @@
             bar.style.display = 'none';
             if (!user) { window.showUserData(null, null); renderAvatar(null); return; }
 
+            watchBan(user);
             showAccountMessage('טוען את הנתונים שלך...', true);
             const local = window.readLocalData(user.uid);
             let cloud = null, failure = null;
