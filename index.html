@@ -2184,7 +2184,7 @@
             modal.innerHTML = '<div style="width:100%;max-width:460px;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff;box-sizing:border-box;overflow-y:auto">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">הצעות ובאגים</h2>' +
                 '<button type="button" id="feedbackClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
-                '<select id="feedbackType" style="' + box + '"><option value="idea">💡 הצעה לשיפור</option><option value="bug">🐞 נתקלתי בבאג</option></select>' +
+                '<select id="feedbackType" style="' + box + '"><option value="idea">💡 הצעה לשיפור</option><option value="bug">🐞 נתקלתי בבאג</option></select>' +
                 '<textarea id="feedbackText" rows="5" maxlength="1000" placeholder="כתבו כאן..." style="' + box + '"></textarea>' +
                 '<button type="button" id="feedbackSend" style="width:100%;padding:11px;border-radius:10px;background:#e62429;color:#fff;font-weight:800">שליחה</button>' +
                 (admin ? '<div id="feedbackInbox" style="margin-top:22px;border-top:1px solid #334155;padding-top:14px"><h3 style="font-weight:800;margin-bottom:8px">מה ששלחו אליך</h3><p id="feedbackStatus" style="color:#94a3b8;font-size:13px">טוען...</p><div id="feedbackList"></div></div>' : '') +
@@ -2205,7 +2205,7 @@
                         var row = document.createElement('div');
                         row.className = 'feedback-row';
                         row.style.cssText = 'background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:10px 12px;margin-bottom:8px';
-                        [[(item.type === 'bug' ? '🐞 באג' : '💡 הצעה') + ' · ' + (item.name || 'ללא שם'), 'font-weight:800'],
+                        [[(item.type === 'bug' ? '🐞\u2003באג' : '💡\u2003הצעה') + ' · ' + (item.name || 'ללא שם'), 'font-weight:800'],
                          [item.text, 'white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0'],
                          [item.email + ' · ' + new Date(item.created).toLocaleString('he-IL'), 'color:#64748b;font-size:11px;overflow-wrap:anywhere']].forEach(function(part) {
                             var line = document.createElement('div');
@@ -4219,6 +4219,7 @@
         header button, header span { white-space:nowrap; }
         header button { flex-shrink:0; }
         #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #announceBtn, #usersBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
+        #feedbackBtn { display:inline-flex; align-items:center; gap:10px; }
         @media (max-width:1279px) {
             header span.md\:inline, header span.sm\:inline { display:none !important; }
         }
