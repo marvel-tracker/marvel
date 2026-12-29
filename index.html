@@ -3400,18 +3400,26 @@
             await setDoc(profileDoc(user.uid), data, { merge: true });
         }
         // ברכת כניסה עם השם, נעלמת לבד
-        function showWelcome(name, isNew) {
+        function clearWelcome() {
             document.getElementById('welcomeBanner')?.remove();
+            const title = document.querySelector('header .bg-marvel-red')?.parentElement.querySelector(':scope > span:not(#welcomeBanner)');
+            if (title) { title.style.visibility = ''; title.style.position = ''; }
+        }
+        function showWelcome(name, isNew) {
+            clearWelcome();
             const banner = document.createElement('div');
             banner.id = 'welcomeBanner';
             banner.dir = 'rtl';
             banner.textContent = (isNew ? 'ברוך הבא' : 'ברוך שובך') + (name ? ', ' + name : '') + ' 👋';
-            // רק כתב, בלי מסגרת, בצד ימין מתחת לשורה העליונה
-            banner.style.cssText = 'position:fixed;top:' + ((document.querySelector('header')?.offsetHeight || 80) + 10) + 'px;right:16px;z-index:999999;max-width:calc(100% - 32px);color:#fff;font-size:20px;font-weight:900;text-align:right;text-shadow:0 2px 8px #000,0 0 3px #000;cursor:pointer;transition:opacity .5s;overflow-wrap:anywhere';
-            banner.onclick = () => banner.remove();
-            document.body.appendChild(banner);
+            // רק כתב, באותה שורה ליד הסמל של MARVEL. הכותרת מוסתרת בזמן הברכה כדי לפנות מקום
+            const logo = document.querySelector('header .bg-marvel-red');
+            const title = logo.parentElement.querySelector(':scope > span');
+            banner.style.cssText = 'color:#fff;font-size:clamp(20px,2.4vw,30px);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(60vw,480px);transition:opacity .5s';
+            const finish = () => clearWelcome();
+            if (title) { title.style.visibility = 'hidden'; title.style.position = 'absolute'; }
+            logo.after(banner);
             setTimeout(() => { banner.style.opacity = '0'; }, 4000);
-            setTimeout(() => banner.remove(), 4600);
+            setTimeout(() => { if (banner.isConnected) finish(); }, 4600);
         }
         async function registerProfile(user) {
             showSavedName('');
@@ -3465,7 +3473,7 @@
             window.receiveRemovedTitles(null);
             window.setOwner(false);
             stopBanWatch();
-            document.getElementById('welcomeBanner')?.remove();
+            clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
             clearTimeout(saveTimer);
