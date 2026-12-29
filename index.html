@@ -121,6 +121,8 @@
                     <i id="adminLockIcon" class="fas fa-lock"></i>
                     <span id="adminLockText" class="hidden md:inline">קוד מנהל</span>
                 </button>
+                <button id="usersBtn" type="button" title="משתמשים" onclick="window.openUsersModal()" style="display:none"
+                    class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
                 <button id="viewToggle" type="button"></button>
             </div>
         </div>
@@ -1600,6 +1602,7 @@
 
             // אחרי הודעת הכניסה למנהל
             if (isAdminLoggedIn && !isOwner && window.reportOwner) setTimeout(window.reportOwner, 3000);
+            updateUsersButton();
         }
 
         // ===== סרטים עתידיים =====
@@ -1704,10 +1707,55 @@
         var removedLoaded = false;
         var hiddenByAdmin = [];
 
+        function updateUsersButton() {
+            document.getElementById('usersBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
+            var modal = document.getElementById('usersModal');
+            if (modal && !(isOwner && isAdminLoggedIn)) modal.remove();
+        }
+
+        function openUsersModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.loadUsers) return;
+            var old = document.getElementById('usersModal');
+            if (old) old.remove();
+            var modal = document.createElement('div');
+            modal.id = 'usersModal';
+            modal.dir = 'rtl';
+            modal.className = 'fixed';
+            modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;justify-content:center;padding:16px';
+            modal.innerHTML = '<div style="width:100%;max-width:460px;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff;box-sizing:border-box">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">משתמשים</h2>' +
+                '<button type="button" id="usersClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
+                '<p id="usersStatus" style="color:#94a3b8;font-size:13px;margin-bottom:10px">טוען...</p><div id="usersList"></div></div>';
+            document.body.appendChild(modal);
+            modal.querySelector('#usersClose').onclick = function() { modal.remove(); };
+
+            window.loadUsers().then(function(users) {
+                users.sort(function(a, b) { return (b.lastSeen || 0) - (a.lastSeen || 0); });
+                modal.querySelector('#usersStatus').textContent = users.length + ' משתמשים (מופיע מי שנכנס מאז העדכון)';
+                users.forEach(function(u) {
+                    var row = document.createElement('div');
+                    row.className = 'user-row';
+                    row.style.cssText = 'background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:10px 12px;margin-bottom:8px';
+                    [[u.name || 'ללא שם', 'font-weight:800'],
+                     [u.email, 'direction:ltr;text-align:right;color:#cbd5e1;font-size:13px;overflow-wrap:anywhere'],
+                     ['כניסה אחרונה: ' + new Date(u.lastSeen).toLocaleString('he-IL'), 'color:#64748b;font-size:11px']].forEach(function(part) {
+                        var line = document.createElement('div');
+                        line.textContent = part[0];
+                        line.style.cssText = part[1];
+                        row.appendChild(line);
+                    });
+                    modal.querySelector('#usersList').appendChild(row);
+                });
+            }).catch(function(error) {
+                modal.querySelector('#usersStatus').textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')';
+            });
+        }
+
         // כפתור כניסת המנהל מוצג רק לאימייל שבכללי Firebase
         function setOwner(value) {
             isOwner = value;
             document.getElementById('adminLockBtn').style.display = value ? '' : 'none';
+            updateUsersButton();
         }
         function explainOwner(code, email) {
             showToast('אין אפשרות "אצל כולם": ' + email + ' לא מזוהה כמנהל ב-Firebase (' + code + ')', 'fas fa-exclamation-triangle text-red-400');
@@ -2527,6 +2575,7 @@
             <h2 id="accountTitle" style="font-size:25px;font-weight:900;margin-bottom:8px;color:#fff">כניסה לחשבון או הצטרפות</h2>
             <p class="account-subtitle">התחברו כדי להמשיך במסע שלכם ביקום הקולנועי של מארוול,<br>או צרו חשבון חדש והתחילו לעקוב אחר ההתקדמות שלכם.</p>
             <form id="accountForm">
+                <input id="accountName" type="text" autocomplete="name" maxlength="40" placeholder="שם (רק ביצירת חשבון חדש)">
                 <input id="accountEmail" type="email" autocomplete="email" placeholder="כתובת אימייל" required>
                 <input id="accountPassword" type="password" autocomplete="current-password" placeholder="סיסמה (לפחות 6 תווים)" minlength="6" required>
                 <button class="account-primary" id="accountSubmit" type="submit">התחברות</button>
@@ -2543,6 +2592,8 @@
             <div id="accountAvatarPreview" class="profile-avatar-preview"><i class="fas fa-user" aria-hidden="true"></i></div>
             <p style="color:#bdbdc2;margin-bottom:6px">תמונת הפרופיל שלך</p>
             <p id="accountProfileEmail" class="profile-email"></p>
+            <input id="profileName" type="text" maxlength="40" placeholder="השם שלך" style="width:100%;box-sizing:border-box;padding:11px;border-radius:9px;border:1px solid #414146;background:#0b0f19;color:#fff;text-align:center">
+            <button id="profileNameSave" type="button" class="profile-action">שמירת השם</button>
             <input id="accountAvatarFile" type="file" accept="image/*">
             <button id="accountChooseAvatar" type="button" class="profile-action primary"><i class="fas fa-image"></i> בחירת תמונה מהמכשיר</button>
             <button id="accountRemoveAvatar" type="button" class="profile-action">הסרת תמונת פרופיל</button>
@@ -2564,7 +2615,7 @@
         })();
     </script>
     <script type="module">
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
         import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
@@ -2826,6 +2877,36 @@
                 .then(() => { if (number === loadNumber) window.setOwner(true); })
                 .catch((error) => { ownerError = error.code || 'error'; });
         }
+        // פרופיל: שם, אימייל וכניסה אחרונה (בלי סיסמאות). רק המנהל רואה את כולם
+        let newAccountName = '';
+        const nameInput = document.getElementById('profileName');
+        const profileDoc = (uid) => doc(db, 'profiles', uid);
+        document.getElementById('accountCreate').addEventListener('click', () => { newAccountName = document.getElementById('accountName').value.trim(); });
+        window.loadUsers = async () => (await getDocs(collection(db, 'profiles'))).docs.map((d) => d.data());
+        async function saveProfile(user, name) {
+            const data = { email: user.email, lastSeen: Date.now() };
+            if (name) data.name = name;
+            await setDoc(profileDoc(user.uid), data, { merge: true });
+        }
+        async function registerProfile(user) {
+            nameInput.value = '';
+            const name = newAccountName;
+            newAccountName = '';
+            document.getElementById('accountName').value = '';
+            try {
+                await saveProfile(user, name);
+                const snapshot = await getDoc(profileDoc(user.uid));
+                if (activeUser && activeUser.uid === user.uid && snapshot.exists()) nameInput.value = snapshot.data().name || '';
+            } catch (error) { console.error(error); }
+        }
+        document.getElementById('profileNameSave').addEventListener('click', async () => {
+            if (!activeUser || !nameInput.value.trim()) return;
+            try {
+                await saveProfile(activeUser, nameInput.value.trim());
+                window.showToast('השם נשמר', 'fas fa-check-circle text-green-400');
+            } catch (error) { window.showToast('השם לא נשמר (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+            closeProfileModal();
+        });
         function watchSharedLists() {
             stopShared = onSnapshot(sharedDoc,
                 (snapshot) => window.receiveSharedLists(snapshot.exists() ? JSON.parse(snapshot.data().data) : []),
@@ -2876,6 +2957,7 @@
             watchSharedMovies();
             watchRemovedTitles();
             checkOwner(number);
+            registerProfile(user);
             if (failure) syncProblem(failure);
             else if (!cloud || unsynced) dataChanged();
         });
