@@ -3507,7 +3507,7 @@
         }
         // ===== צ'אט פרטי =====
         // directory: שם ותמונה בלבד, גלוי לכל המשתמשים. chats: רק שני המשתתפים יכולים לקרוא
-        let chatSearchText = '', stopChats = null, stopMessages = null, myChats = {}, openPeer = null, people = [];
+        let friendships = {}, stopFriends = null, profileUid = null, chatSearchText = '', stopChats = null, stopMessages = null, myChats = {}, openPeer = null, people = [];
         const chatIdWith = (uid) => [activeUser.uid, uid].sort().join('_');
         const readKey = (chatId) => 'mcu_chat_read:' + activeUser.uid + ':' + chatId;
         const lastRead = (chatId) => { try { return Number(localStorage.getItem(readKey(chatId))) || 0; } catch (_) { return 0; } };
@@ -3520,9 +3520,92 @@
             try { await setDoc(doc(db, 'directory', user.uid), data, { merge: true }); }
             catch (error) { console.error(error); }
         }
+        // friendships: מסמך לכל זוג. pending = מחכה לאישור של מי שלא שלח, accepted = חברים
+        function relation(uid) {
+            const f = friendships[chatIdWith(uid)];
+            if (!f) return 'none';
+            if (f.status === 'accepted') return 'friends';
+            return f.from === activeUser.uid ? 'sent' : 'received';
+        }
+        async function changeFriendship(uid, action) {
+            const id = chatIdWith(uid), ref = doc(db, 'friendships', id), members = [activeUser.uid, uid].sort();
+            try {
+                if (action === 'remove') await deleteDoc(ref);
+                else await setDoc(ref, { members, from: action === 'request' ? activeUser.uid : uid, status: action === 'request' ? 'pending' : 'accepted', updated: Date.now() });
+            } catch (error) {
+                window.showToast('הפעולה לא הצליחה (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+            }
+        }
+        function friendButtons(person) {
+            const box = el('div', 'display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center;flex-shrink:0;max-width:170px');
+            box.className = 'friend-actions';
+            const add = (text, color, action) => {
+                const button = el('button', 'padding:9px 12px;border-radius:10px;color:#fff;font-weight:800;font-size:14px;background:' + color, text);
+                button.type = 'button';
+                button.onclick = () => { button.disabled = true; action(); };
+                box.appendChild(button);
+            };
+            const state = relation(person.uid);
+            if (state === 'friends') add("💬 צ'אט", '#15803d', () => { closeProfile(); openConversation(person); });
+            if (state === 'none') add('➕ בקשת חברות', '#1d4ed8', () => changeFriendship(person.uid, 'request'));
+            if (state === 'sent') {
+                box.appendChild(el('span', 'color:#94a3b8;font-size:13px;font-weight:700', 'הבקשה נשלחה'));
+                add('ביטול', '#334155', () => changeFriendship(person.uid, 'remove'));
+            }
+            if (state === 'received') {
+                add('✓ אישור', '#15803d', () => changeFriendship(person.uid, 'accept'));
+                add('✕ דחייה', '#7f1d1d', () => changeFriendship(person.uid, 'remove'));
+            }
+            return box;
+        }
+        function closeProfile() {
+            profileUid = null;
+            document.getElementById('friendProfile')?.remove();
+        }
+        // פרופיל של משתמש: תמונה, שם וסטטוס בלבד (בלי אימייל)
+        function showProfile(person) {
+            document.getElementById('friendProfile')?.remove();
+            const modal = document.getElementById('chatModal');
+            if (!modal) return;
+            profileUid = person.uid;
+            const view = el('div', 'position:fixed;inset:0;z-index:2;background:rgba(0,0,0,.9);display:flex;padding:16px;overflow-y:auto');
+            view.id = 'friendProfile';
+            const card = el('div', 'margin:auto;width:100%;max-width:360px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:10px;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:24px;color:#fff;text-align:center');
+            card.appendChild(avatarNode(person, 140));
+            card.appendChild(el('div', 'font-size:26px;font-weight:900;overflow-wrap:anywhere', person.name || 'ללא שם'));
+            card.appendChild(window.presenceNode(person.uid));
+            if (relation(person.uid) === 'friends') card.appendChild(el('div', 'color:#cbd5e1;font-weight:700', '🤝 אתם חברים'));
+            const actions = friendButtons(person);
+            actions.style.cssText += ';justify-content:center;max-width:100%';
+            card.appendChild(actions);
+            if (relation(person.uid) === 'friends') {
+                const remove = el('button', 'color:#f87171;font-size:13px;font-weight:700', 'הסרה מהחברים');
+                remove.type = 'button';
+                remove.id = 'removeFriend';
+                remove.onclick = () => changeFriendship(person.uid, 'remove');
+                card.appendChild(remove);
+            }
+            const close = el('button', 'width:100%;padding:12px;border-radius:10px;background:#334155;color:#fff;font-weight:800', 'סגירה');
+            close.type = 'button';
+            close.id = 'profileClose';
+            close.onclick = closeProfile;
+            card.appendChild(close);
+            view.appendChild(card);
+            modal.appendChild(view);
+        }
+        function clickableAvatar(person, size) {
+            const button = el('button', 'flex-shrink:0;border-radius:50%;cursor:pointer');
+            button.type = 'button';
+            button.className = 'open-profile';
+            button.setAttribute('aria-label', 'הפרופיל של ' + (person.name || 'משתמש'));
+            button.appendChild(avatarNode(person, size));
+            button.onclick = () => showProfile(person);
+            return button;
+        }
         function updateChatBadge() {
             const badge = document.getElementById('chatBadge');
-            const count = activeUser ? Object.values(myChats).filter((c) => isUnread(c.members.find((m) => m !== activeUser.uid))).length : 0;
+            const count = activeUser ? Object.values(myChats).filter((c) => isUnread(c.members.find((m) => m !== activeUser.uid))).length +
+                Object.values(friendships).filter((f) => f.status === 'pending' && f.from !== activeUser.uid).length : 0;
             badge.textContent = count;
             badge.style.display = count ? '' : 'none';
         }
@@ -3543,6 +3626,7 @@
         function closeChat() {
             if (stopMessages) { stopMessages(); stopMessages = null; }
             openPeer = null;
+            profileUid = null;
             chatSearchText = '';
             document.getElementById('chatModal')?.remove();
         }
@@ -3607,22 +3691,21 @@
                 noMatch.style.display = words.length && !shown ? '' : 'none';
             };
             search.addEventListener('input', filter);
+            const order = (p) => ({ received: 0, friends: 1, sent: 2, none: 3 })[relation(p.uid)];
             const others = people.filter((p) => p.uid !== activeUser.uid)
-                .sort((a, b) => (myChats[chatIdWith(b.uid)]?.lastAt || 0) - (myChats[chatIdWith(a.uid)]?.lastAt || 0));
+                .sort((a, b) => order(a) - order(b) || (myChats[chatIdWith(b.uid)]?.lastAt || 0) - (myChats[chatIdWith(a.uid)]?.lastAt || 0));
             if (!others.length) list.appendChild(el('p', 'color:#94a3b8;text-align:center', 'עדיין אין משתמשים נוספים. משתמש מופיע כאן אחרי שהוא נכנס לאתר.'));
             others.forEach((person) => {
                 const row = el('div', 'display:flex;align-items:center;gap:10px;padding:10px;margin-bottom:8px;border-radius:12px;background:#0b0f19;border:1px solid #1e293b');
                 row.className = 'chat-person';
                 row.dataset.name = (person.name || 'ללא שם').toLowerCase();
-                row.appendChild(avatarNode(person, 48));
+                row.appendChild(clickableAvatar(person, 48));
                 const who = el('div', 'flex:1;min-width:0;font-weight:800;font-size:17px;overflow-wrap:anywhere', person.name || 'ללא שם');
                 who.appendChild(window.presenceNode(person.uid));
                 row.appendChild(who);
                 if (isUnread(person.uid)) row.appendChild(el('span', 'color:#f87171;font-weight:800;font-size:13px;white-space:nowrap', '● חדש'));
-                const button = el('button', 'flex-shrink:0;padding:9px 14px;border-radius:10px;background:#15803d;color:#fff;font-weight:800', "💬 צ'אט");
-                button.type = 'button';
-                button.onclick = () => openConversation(person);
-                row.appendChild(button);
+                if (relation(person.uid) === 'received') who.appendChild(el('div', 'color:#fbbf24;font-size:13px', 'שלח/ה לך בקשת חברות'));
+                row.appendChild(friendButtons(person));
                 list.appendChild(row);
             });
             list.appendChild(noMatch);
@@ -3636,7 +3719,7 @@
             const card = chatFrame();
             chatHeader(card, person.name || 'ללא שם', () => {
                 stopMessages?.(); stopMessages = null; openPeer = null; renderPeople();
-            }, avatarNode(person, 40));
+            }, clickableAvatar(person, 40));
             const state = window.presenceNode(person.uid);
             state.style.cssText += ';flex-shrink:0';
             card.firstChild.insertBefore(state, card.firstChild.lastChild);
@@ -3704,6 +3787,8 @@
         function watchChats(user) {
             if (stopChats) { stopChats(); stopChats = null; }
             myChats = {};
+            if (stopFriends) { stopFriends(); stopFriends = null; }
+            friendships = {};
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
             if (!user) return;
@@ -3711,6 +3796,15 @@
                 myChats = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
                 updateChatBadge();
                 renderPeople();
+            }, (error) => console.error(error));
+            stopFriends = onSnapshot(query(collection(db, 'friendships'), where('members', 'array-contains', user.uid)), (snapshot) => {
+                friendships = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
+                updateChatBadge();
+                // אם החברות בוטלה בזמן צ'אט פתוח, חוזרים לרשימה
+                if (openPeer && relation(openPeer) !== 'friends') { stopMessages?.(); stopMessages = null; openPeer = null; }
+                renderPeople();
+                const shown = people.find((p) => p.uid === profileUid);
+                if (shown) showProfile(shown);
             }, (error) => console.error(error));
         }
         // ===== מחובר / לא מחובר =====
