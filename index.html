@@ -121,6 +121,8 @@
                     <i id="adminLockIcon" class="fas fa-lock"></i>
                     <span id="adminLockText" class="hidden md:inline">קוד מנהל</span>
                 </button>
+                <button id="announceBtn" type="button" title="הודעה לכולם" aria-label="הודעה לכולם" onclick="window.openAnnounceModal()" style="display:none"
+                    class="bg-slate-800 border border-slate-700 text-rose-400 hover:border-rose-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-bullhorn"></i> <span class="hidden md:inline">הודעה</span></button>
                 <button id="usersBtn" type="button" title="משתמשים" onclick="window.openUsersModal()" style="display:none"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
                 <button id="feedbackBtn" type="button" title="הצעות ובאגים" aria-label="הצעות ובאגים" onclick="window.openFeedbackModal()"
@@ -1871,6 +1873,9 @@
 
         function updateUsersButton() {
             document.getElementById('usersBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
+            document.getElementById('announceBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
+            var announce = document.getElementById('announceModal');
+            if (announce && !(isOwner && isAdminLoggedIn)) announce.remove();
             var modal = document.getElementById('usersModal');
             if (modal && !(isOwner && isAdminLoggedIn)) modal.remove();
             var inbox = document.getElementById('feedbackInbox');
@@ -2052,6 +2057,34 @@
             }).catch(function(error) {
                 modal.querySelector('#usersStatus').textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')';
             });
+        }
+
+        function openAnnounceModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.sendAnnouncement) return;
+            document.getElementById('announceModal')?.remove();
+            var modal = document.createElement('div');
+            modal.id = 'announceModal';
+            modal.dir = 'rtl';
+            modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto';
+            var button = 'width:100%;padding:12px;border-radius:10px;color:#fff;font-weight:800;margin-top:10px;';
+            modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
+                '<h2 style="font-size:20px;font-weight:800;margin-bottom:12px">📢 הודעה לכל המשתמשים</h2>' +
+                '<textarea id="announceText" rows="4" maxlength="300" placeholder="כתבו את ההודעה..." style="width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;font-size:16px"></textarea>' +
+                '<button type="button" id="announceSend" style="' + button + 'background:#e62429">שליחה לכולם</button>' +
+                '<button type="button" id="announceRemove" style="' + button + 'background:#7c2d12">הסרת ההודעה מהמסך</button>' +
+                '<button type="button" id="announceClose" style="' + button + 'background:#334155">סגירה</button></div>';
+            document.body.appendChild(modal);
+            function run(promise, done) {
+                promise.then(function() { modal.remove(); showToast(done, 'fas fa-check-circle text-green-400'); })
+                    .catch(function(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); });
+            }
+            modal.querySelector('#announceClose').onclick = function() { modal.remove(); };
+            modal.querySelector('#announceRemove').onclick = function() { run(window.sendAnnouncement(''), 'ההודעה הוסרה'); };
+            modal.querySelector('#announceSend').onclick = function() {
+                var text = modal.querySelector('#announceText').value.trim();
+                if (!text) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
+                run(window.sendAnnouncement(text), 'ההודעה נשלחה לכולם');
+            };
         }
 
         function openFeedbackModal() {
@@ -3431,6 +3464,41 @@
             document.getElementById('profileTime').textContent = '⏱ סך הזמן באתר: ' + window.durationLabel(storedSeconds + running);
         }
         document.getElementById('accountProfileToggle').addEventListener('click', showProfileTime);
+        // ===== הודעה חיה לכולם (shared/announcement: כולם קוראים, רק המנהל כותב) =====
+        let stopAnnouncement = null;
+        const seenKey = 'mcu_announcement_closed';
+        window.sendAnnouncement = (text) => setDoc(doc(db, 'shared', 'announcement'), { text, created: Date.now() });
+        function showAnnouncement(data) {
+            document.getElementById('liveMessage')?.remove();
+            if (!data || !data.text) return;
+            let closed = null;
+            try { closed = localStorage.getItem(seenKey); } catch (_) {}
+            if (closed === String(data.created)) return; // המשתמש כבר סגר את ההודעה הזו
+            const box = document.createElement('div');
+            box.id = 'liveMessage';
+            box.dir = 'rtl';
+            box.setAttribute('role', 'alert');
+            box.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:999998;width:calc(100% - 24px);max-width:560px;box-sizing:border-box;display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:16px;background:#171b26;border:2px solid #e62429;color:#fff;box-shadow:0 18px 50px #000c';
+            const text = document.createElement('div');
+            text.textContent = '📢 ' + data.text;
+            text.style.cssText = 'flex:1;min-width:0;font-size:19px;font-weight:800;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow-y:auto';
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = '✕';
+            close.setAttribute('aria-label', 'סגירה');
+            close.style.cssText = 'flex-shrink:0;width:36px;height:36px;border-radius:50%;background:#334155;color:#fff';
+            close.onclick = () => { try { localStorage.setItem(seenKey, String(data.created)); } catch (_) {} box.remove(); };
+            box.append(text, close);
+            document.body.appendChild(box);
+        }
+        function watchAnnouncement(user) {
+            if (stopAnnouncement) { stopAnnouncement(); stopAnnouncement = null; }
+            showAnnouncement(null);
+            if (!user) return;
+            stopAnnouncement = onSnapshot(doc(db, 'shared', 'announcement'),
+                (snapshot) => showAnnouncement(snapshot.exists() ? snapshot.data() : null),
+                (error) => console.error(error));
+        }
         // ===== באנים =====
         window.myUid = () => (activeUser ? activeUser.uid : null);
         window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
@@ -3567,6 +3635,7 @@
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
+            watchAnnouncement(user);
             storedSeconds = 0;
             timeSince = user && !document.hidden ? Date.now() : null;
             clearTimeout(saveTimer);
@@ -3619,7 +3688,7 @@
         /* שורה עליונה דקה ומסודרת: כל כפתור בשורה אחת */
         header button, header span { white-space:nowrap; }
         header button { flex-shrink:0; }
-        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #usersBtn, #feedbackBtn { height:38px; line-height:1; }
+        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #announceBtn, #usersBtn, #feedbackBtn { height:38px; line-height:1; }
         @media (max-width:1279px) {
             header span.md\:inline, header span.sm\:inline { display:none !important; }
         }
