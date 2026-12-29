@@ -781,7 +781,11 @@
             { before: "דדפול & וולברין", movie: { title: "ספיידרמן המופלא 2", year: 2014, cat: "spiderman", poster: "", plot: "פיטר מתמודד עם אלקטרו ועם סודות העבר של חברת אוסקורפ." } },
             { before: "דדפול & וולברין", movie: { title: "ספיידרמן: ממד העכביש", year: 2018, cat: "spiderman", poster: "", plot: "מיילס מוראלס הופך לספיידרמן ופוגש גיבורי עכביש מממדים אחרים." } },
             { before: "דדפול & וולברין", movie: { title: "ספיידרמן: ברחבי ממדי העכביש", year: 2023, cat: "spiderman", poster: "", plot: "מיילס יוצא למסע בין ממדים ומתעמת עם אגודת אנשי העכביש." } },
-            { before: "דדפול & וולברין", movie: { title: "ספיידרמן: מעבר לממדי העכביש", year: 2027, cat: "spiderman", releaseDate: "2027-06-18", poster: "", plot: "סיום הסיפור של מיילס מוראלס ברחבי הממדים." } }
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן: מעבר לממדי העכביש", year: 2027, cat: "spiderman", releaseDate: "2027-06-18", poster: "", plot: "סיום הסיפור של מיילס מוראלס ברחבי הממדים." } },
+            { after: "הנוקמים: מלחמות סודיות", movie: { title: "אקס־מן (MCU)", year: 2028, cat: "mcu", cats: ["mcu", "xmen"], releaseDate: "2028-05-05", poster: placeholderPoster('אקס־מן', '05.05.2028'), plot: "האקס-מן מגיעים לראשונה לסרט משלהם ביקום הקולנועי של מארוול." } },
+            { after: "אקס־מן (MCU)", movie: { title: "הפנתר השחור 3", year: 2028, cat: "mcu", releaseDate: "2028-12-15", poster: placeholderPoster('הפנתר השחור 3', '15.12.2028'), plot: "ההמשך לסיפורה של ואקנדה." } },
+            { after: "הפנתר השחור 3", movie: { title: "נובה", year: 2029, cat: "mcu", tba: true, poster: placeholderPoster('נובה', 'בקרוב'), plot: "ריצ'רד ריידר מצטרף לחיל נובה, משטרת החלל של היקום." } },
+            { after: "נובה", movie: { title: "שאנג-צ׳י 2", year: 2029, cat: "mcu", tba: true, poster: placeholderPoster('שאנג-צ׳י 2', 'בקרוב'), plot: "ההמשך להרפתקאותיו של שאנג-צ'י ועשר הטבעות." } }
         ];
 
         function addNewTitles() {
@@ -1112,7 +1116,7 @@
             var modal = document.getElementById('movieModal');
             var modalContainer = document.getElementById('modalContainer');
             
-            document.getElementById('modalYear').textContent = isUpcoming(movie) ? 'יוצא ב-' + formatDate(movie.releaseDate) : movie.year;
+            document.getElementById('modalYear').textContent = isUpcoming(movie) ? (movie.releaseDate ? 'יוצא ב-' + formatDate(movie.releaseDate) : NO_DATE_TEXT) : movie.year;
             var length = durationText(movie);
             var lengthBox = document.getElementById('modalDuration');
             lengthBox.textContent = length ? '⏱ ' + (movie.cat === 'series' ? '' : 'אורך הסרט: ') + length : '';
@@ -1762,7 +1766,13 @@
             var d = new Date();
             return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
         }
-        function isUpcoming(m) { return !!m.releaseDate && !m.releaseSeen; }
+        function isUpcoming(m) { return !!m.tba || (!!m.releaseDate && !m.releaseSeen); }
+        var NO_DATE_TEXT = 'עדיין לא פורסם תאריך';
+        // כרזה זמנית לסרט שעוד אין לו כרזה
+        function placeholderPoster(name, footer) {
+            var rtl = ' direction="rtl"';
+            return 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600" font-family="Arial,sans-serif" text-anchor="middle" font-weight="bold"><rect width="400" height="600" fill="#14080c"/><rect x="14" y="14" width="372" height="572" fill="none" stroke="#e62429" stroke-width="4"/><text x="200" y="290" fill="#ffffff" font-size="44"' + rtl + '>' + name + '</text><text x="200" y="500" fill="#fbbf24" font-size="30"' + rtl + '>' + footer + '</text></svg>');
+        }
         // היציאה היא בחצות (שעון המכשיר) של תאריך היציאה
         function msLeft(m) { return new Date(m.releaseDate + 'T00:00:00').getTime() - Date.now(); }
         function formatDate(value) { return value.split('-').reverse().join('.'); }
@@ -2287,6 +2297,7 @@
                     if (existing.sharedPoster === data.poster) delete data.poster;
                     else existing.sharedPoster = data.poster;
                     Object.assign(existing, data);
+                    if (!data.tba) delete existing.tba;
                 } else if (!deletedMoviesBin.some(same) && addedTitles.indexOf('dismissed:' + item.sharedId) === -1 &&
                            !hiddenByAdmin.some(function(e) { return e.movie.sharedId === item.sharedId; })) {
                     var at = moviesData.findIndex(function(m) { return m.title === item.after; });
@@ -2308,6 +2319,7 @@
             var copy = { sharedId: m.sharedId, title: m.title, year: m.year, cat: m.cat, releaseDate: m.releaseDate || '',
                      duration: m.duration || '', poster: m.poster, plot: m.plot, after: after };
             if (m.cats) copy.cats = m.cats;
+            if (m.tba) copy.tba = true;
             return copy;
         }
 
@@ -2562,7 +2574,7 @@
             });
 
             if (currentCategory === 'upcoming') {
-                filtered.sort(function(a, b) { return a.releaseDate.localeCompare(b.releaseDate); });
+                filtered.sort(function(a, b) { return (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'); });
             }
 
             if (currentCategory === 'spiderman') {
@@ -2637,9 +2649,9 @@
 
                     <div class="p-3 flex flex-col justify-between flex-grow space-y-1">
                         <div>
-                            <span class="text-[10px] font-semibold text-marvel-red block uppercase tracking-wider">${catLabel} • ${isUpcoming(movie) ? formatDate(movie.releaseDate) : movie.year}</span>
+                            <span class="text-[10px] font-semibold text-marvel-red block uppercase tracking-wider">${catLabel}${isUpcoming(movie) ? (movie.releaseDate ? ' • ' + formatDate(movie.releaseDate) : '') : ' • ' + movie.year}</span>
                             ${durationText(movie) ? '<span class="duration text-[11px] text-slate-400 block mt-0.5">⏱ ' + durationText(movie).replace(/</g, '&lt;') + '</span>' : ''}
-                            ${isUpcoming(movie) ? '<div class="countdown" data-id="' + movie.id + '">' + countdownHtml(msLeft(movie)) + '</div>' : ''}
+                            ${!isUpcoming(movie) ? '' : movie.releaseDate ? '<div class="countdown" data-id="' + movie.id + '">' + countdownHtml(msLeft(movie)) + '</div>' : '<div class="no-date text-xs font-bold text-amber-400 py-2">' + NO_DATE_TEXT + '</div>'}
                             <h3 class="text-xs sm:text-sm font-bold font-heading text-white line-clamp-1 mt-0.5" title="${movie.title}">${movie.title}</h3>
                         </div>
                     </div>
@@ -2864,6 +2876,7 @@
                     }
                     moviesData[movieIndex].year = year;
                     moviesData[movieIndex].releaseDate = releaseDate;
+                    if (releaseDate) delete moviesData[movieIndex].tba;
                     moviesData[movieIndex].duration = document.getElementById('addDuration').value.trim();
                     if (releaseDate > todayString()) moviesData[movieIndex].releaseSeen = false;
                     var target = moviesData[movieIndex];
