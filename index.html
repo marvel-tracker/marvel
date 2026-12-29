@@ -2327,6 +2327,15 @@
             }
         }
 
+        // סרטי אקס-מן ודדפול אינם חלק מה-MCU, גם אם נשמרו או נוספו כך בטעות
+        function fixNonMcu() {
+            moviesData.forEach(function(m) {
+                if (m.cat !== 'mcu') return;
+                if (/דדפול|deadpool/i.test(m.title)) m.cat = 'deadpool';
+                else if (/אקס[\s\-־–]*מן|x[\s\-]*men|וולברין|wolverine|לוגאן|מוטנט/i.test(m.title)) m.cat = 'xmen';
+            });
+        }
+
         function renderMovies() {
             var grid = document.getElementById('moviesGrid');
             var emptyState = document.getElementById('emptyState');
@@ -2334,6 +2343,7 @@
             var customActionBar = document.getElementById('customCategoryActionBar');
             var currentCustomTitleEl = document.getElementById('currentCustomCatTitle');
             if (!grid) return;
+            fixNonMcu();
 
             var searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
 
@@ -2353,7 +2363,8 @@
                 // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
                 if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
                 if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
-                var inView = openList ? listHas(openList, m) : m.cat === currentCategory;
+                var inView = openList ? listHas(openList, m) : m.cat === currentCategory ||
+                    (currentCategory === 'mcu' && m.title === 'דדפול & וולברין'); // הסרט היחיד מהקבוצה שברשימה הרשמית של ה-MCU
                 if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
                     return false;
                 }
