@@ -3265,6 +3265,19 @@
             if (name) data.name = name;
             await setDoc(profileDoc(user.uid), data, { merge: true });
         }
+        // ברכת כניסה עם השם, נעלמת לבד
+        function showWelcome(name, isNew) {
+            document.getElementById('welcomeBanner')?.remove();
+            const banner = document.createElement('div');
+            banner.id = 'welcomeBanner';
+            banner.dir = 'rtl';
+            banner.textContent = (isNew ? 'ברוך הבא' : 'ברוך שובך') + (name ? ', ' + name : '') + ' 👋';
+            banner.style.cssText = 'position:fixed;top:90px;left:50%;transform:translateX(-50%);z-index:999999;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:16px 28px;border-radius:16px;background:#171b26;border:2px solid #e62429;color:#fff;font-size:22px;font-weight:900;text-align:center;box-shadow:0 18px 50px #000a;cursor:pointer;transition:opacity .5s;overflow-wrap:anywhere';
+            banner.onclick = () => banner.remove();
+            document.body.appendChild(banner);
+            setTimeout(() => { banner.style.opacity = '0'; }, 4000);
+            setTimeout(() => banner.remove(), 4600);
+        }
         async function registerProfile(user) {
             showSavedName('');
             const name = newAccountName;
@@ -3273,6 +3286,7 @@
             try {
                 const before = await getDoc(profileDoc(user.uid));
                 const old = before.exists() ? before.data() : {};
+                if (activeUser && activeUser.uid === user.uid) showWelcome(name || old.name || '', !old.lastSeen && !old.logins);
                 await saveProfile(user, name);
                 // היסטוריית כניסות נשמרת ב-Firebase. רענון תוך דקה לא נספר שוב
                 const history = old.logins || (old.lastSeen ? [old.lastSeen] : []);
@@ -3316,6 +3330,7 @@
             window.receiveRemovedTitles(null);
             window.setOwner(false);
             stopBanWatch();
+            document.getElementById('welcomeBanner')?.remove();
             const number = ++loadNumber;
             activeUser = user;
             clearTimeout(saveTimer);
