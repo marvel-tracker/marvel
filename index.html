@@ -123,6 +123,8 @@
                 </button>
                 <button id="usersBtn" type="button" title="משתמשים" onclick="window.openUsersModal()" style="display:none"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
+                <button id="feedbackBtn" type="button" title="הצעות ובאגים" aria-label="הצעות ובאגים" onclick="window.openFeedbackModal()"
+                    class="bg-slate-800 border border-slate-700 text-sky-400 hover:border-sky-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-comment-dots"></i> <span class="hidden md:inline">הצעות ובאגים</span></button>
                 <button id="viewToggle" type="button"></button>
             </div>
         </div>
@@ -1711,6 +1713,8 @@
             document.getElementById('usersBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
             var modal = document.getElementById('usersModal');
             if (modal && !(isOwner && isAdminLoggedIn)) modal.remove();
+            var inbox = document.getElementById('feedbackInbox');
+            if (inbox && !(isOwner && isAdminLoggedIn)) inbox.remove();
         }
 
         function openUsersModal() {
@@ -1765,6 +1769,85 @@
             }).catch(function(error) {
                 modal.querySelector('#usersStatus').textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')';
             });
+        }
+
+        function openFeedbackModal() {
+            if (!window.sendFeedback) return;
+            var old = document.getElementById('feedbackModal');
+            if (old) old.remove();
+            var admin = isOwner && isAdminLoggedIn;
+            var box = 'width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;padding:11px;margin-bottom:10px';
+            var modal = document.createElement('div');
+            modal.id = 'feedbackModal';
+            modal.dir = 'rtl';
+            modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;justify-content:center;padding:16px';
+            modal.innerHTML = '<div style="width:100%;max-width:460px;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff;box-sizing:border-box;overflow-y:auto">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">הצעות ובאגים</h2>' +
+                '<button type="button" id="feedbackClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
+                '<select id="feedbackType" style="' + box + '"><option value="idea">💡 הצעה לשיפור</option><option value="bug">🐞 נתקלתי בבאג</option></select>' +
+                '<textarea id="feedbackText" rows="5" maxlength="1000" placeholder="כתבו כאן..." style="' + box + '"></textarea>' +
+                '<button type="button" id="feedbackSend" style="width:100%;padding:11px;border-radius:10px;background:#e62429;color:#fff;font-weight:800">שליחה</button>' +
+                (admin ? '<div id="feedbackInbox" style="margin-top:22px;border-top:1px solid #334155;padding-top:14px"><h3 style="font-weight:800;margin-bottom:8px">מה ששלחו אליך</h3><p id="feedbackStatus" style="color:#94a3b8;font-size:13px">טוען...</p><div id="feedbackList"></div></div>' : '') +
+                '</div>';
+            document.body.appendChild(modal);
+            modal.querySelector('#feedbackClose').onclick = function() { modal.remove(); };
+
+            function loadInbox() {
+                if (!modal.querySelector('#feedbackInbox')) return;
+                window.loadFeedback().then(function(items) {
+                    var list = modal.querySelector('#feedbackList');
+                    var status = modal.querySelector('#feedbackStatus');
+                    if (!list) return;
+                    list.textContent = '';
+                    status.textContent = items.length ? items.length + ' פניות' : 'אין פניות כרגע';
+                    items.sort(function(a, b) { return b.created - a.created; });
+                    items.forEach(function(item) {
+                        var row = document.createElement('div');
+                        row.className = 'feedback-row';
+                        row.style.cssText = 'background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:10px 12px;margin-bottom:8px';
+                        [[(item.type === 'bug' ? '🐞 באג' : '💡 הצעה') + ' · ' + (item.name || 'ללא שם'), 'font-weight:800'],
+                         [item.text, 'white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0'],
+                         [item.email + ' · ' + new Date(item.created).toLocaleString('he-IL'), 'color:#64748b;font-size:11px;overflow-wrap:anywhere']].forEach(function(part) {
+                            var line = document.createElement('div');
+                            line.textContent = part[0];
+                            line.style.cssText = part[1];
+                            row.appendChild(line);
+                        });
+                        var done = document.createElement('button');
+                        done.type = 'button';
+                        done.textContent = '✓ טופל, למחוק';
+                        done.style.cssText = 'margin-top:6px;color:#4ade80;font-size:13px';
+                        done.onclick = function() {
+                            window.removeFeedback(item.id).then(loadInbox).catch(function(error) {
+                                showToast('לא נמחק (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                            });
+                        };
+                        row.appendChild(done);
+                        list.appendChild(row);
+                    });
+                }).catch(function(error) {
+                    var status = modal.querySelector('#feedbackStatus');
+                    if (status) status.textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')';
+                });
+            }
+
+            var send = modal.querySelector('#feedbackSend');
+            send.onclick = function() {
+                var field = modal.querySelector('#feedbackText');
+                var text = field.value.trim();
+                if (!text) { showToast('כתבו משהו לפני השליחה', 'fas fa-pen text-amber-400'); return; }
+                send.disabled = true;
+                window.sendFeedback(modal.querySelector('#feedbackType').value, text).then(function() {
+                    field.value = '';
+                    send.disabled = false;
+                    showToast('נשלח, תודה!', 'fas fa-check-circle text-green-400');
+                    loadInbox();
+                }).catch(function(error) {
+                    send.disabled = false;
+                    showToast('לא נשלח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                });
+            };
+            loadInbox();
         }
 
         // כפתור כניסת המנהל מוצג רק לאימייל שבכללי Firebase
@@ -2631,7 +2714,7 @@
         })();
     </script>
     <script type="module">
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion, deleteDoc } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
         import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
@@ -2949,6 +3032,15 @@
                 window.showToast('השם נשמר', 'fas fa-check-circle text-green-400');
             } catch (error) { window.showToast('השם לא נשמר (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
         });
+        // הצעות ובאגים: כל משתמש שולח, רק המנהל קורא
+        window.sendFeedback = async (type, text) => {
+            if (!activeUser) throw { code: 'not-signed-in' };
+            await setDoc(doc(db, 'feedback', Date.now() + '-' + Math.random().toString(36).slice(2, 8)), {
+                type, text, uid: activeUser.uid, email: activeUser.email, name: nameInput.dataset.saved || '', created: Date.now()
+            });
+        };
+        window.loadFeedback = async () => (await getDocs(collection(db, 'feedback'))).docs.map((d) => ({ ...d.data(), id: d.id }));
+        window.removeFeedback = (id) => deleteDoc(doc(db, 'feedback', id));
         function watchSharedLists() {
             stopShared = onSnapshot(sharedDoc,
                 (snapshot) => window.receiveSharedLists(snapshot.exists() ? JSON.parse(snapshot.data().data) : []),
