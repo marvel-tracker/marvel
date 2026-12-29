@@ -3950,6 +3950,134 @@
             filter();
             if (typing) { search.focus(); }
         }
+        function messageBubble(chatId, messageId, m, me, list) {
+            const mine = m.from === me;
+            const bubble = el('div', 'max-width:80%;flex-shrink:0;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'));
+            bubble.className = mine ? 'chat-bubble mine' : 'chat-bubble';
+            bubble.dataset.id = messageId;
+            if (typeof m.image === 'string' && m.image.startsWith('data:image/')) {
+                const picture = el('img', 'display:block;width:240px;max-width:100%;max-height:300px;object-fit:contain;border-radius:10px;cursor:pointer');
+                picture.className = 'chat-image';
+                picture.alt = 'תמונה';
+                picture.onload = () => { list.scrollTop = list.scrollHeight; };
+                picture.onclick = () => showPicture(m.image);
+                picture.src = m.image;
+                bubble.appendChild(picture);
+            } else if (typeof m.audio === 'string' && m.audio.startsWith('data:audio/')) {
+                const player = el('audio', 'display:block;width:230px;max-width:100%');
+                player.className = 'chat-audio';
+                player.controls = true;
+                player.src = m.audio;
+                bubble.appendChild(player);
+            } else {
+                bubble.appendChild(el('div', '', m.text));
+            }
+            const foot = el('div', 'display:flex;gap:12px;justify-content:flex-end;align-items:center;font-size:11px;direction:ltr');
+            foot.appendChild(el('span', 'opacity:.7', new Date(m.created).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })));
+            if (mine) {
+                const remove = el('button', 'color:#fecaca;font-weight:700;font-size:12px;padding:4px', '🗑');
+                remove.type = 'button';
+                remove.className = 'delete-message';
+                remove.setAttribute('aria-label', 'מחיקה אצל כולם');
+                let timer = null;
+                remove.onclick = async () => {
+                    // לחיצה ראשונה מבקשת אישור, שנייה מוחקת
+                    if (!timer) {
+                        remove.textContent = 'למחוק אצל כולם? לחצו שוב';
+                        timer = setTimeout(() => { remove.textContent = '🗑'; timer = null; }, 4000);
+                        return;
+                    }
+                    clearTimeout(timer);
+                    try { await deleteDoc(doc(db, 'chats/' + chatId + '/messages', messageId)); }
+                    catch (error) { window.showToast('לא נמחק (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+                };
+                foot.appendChild(remove);
+            }
+            bubble.appendChild(foot);
+            return bubble;
+        }
+        function showPicture(source) {
+            const view = el('div', 'position:fixed;inset:0;z-index:1000020;background:rgba(0,0,0,.95);display:flex;align-items:center;justify-content:center;padding:12px;cursor:pointer');
+            view.id = 'chatPictureView';
+            const picture = el('img', 'max-width:100%;max-height:100%;object-fit:contain');
+            picture.src = source;
+            view.appendChild(picture);
+            view.onclick = () => view.remove();
+            document.body.appendChild(view);
+        }
+        // תמונה מוקטנת לפני השליחה כדי שתיכנס בהודעה
+        function shrinkChatImage(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file), image = new Image();
+                image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+                image.onload = () => {
+                    let size = 1280, data = '';
+                    do {
+                        const scale = Math.min(1, size / Math.max(image.width, image.height));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(image.width * scale));
+                        canvas.height = Math.max(1, Math.round(image.height * scale));
+                        const context = canvas.getContext('2d');
+                        context.fillStyle = '#fff';
+                        context.fillRect(0, 0, canvas.width, canvas.height);
+                        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                        data = canvas.toDataURL('image/jpeg', 0.75);
+                        size = Math.round(size * 0.75);
+                    } while (data.length > 400000 && size > 200);
+                    URL.revokeObjectURL(url);
+                    resolve(data);
+                };
+                image.src = url;
+            });
+        }
+        // הקלטה קולית: עד דקה
+        async function recordVoice(form, mic, sendAudio) {
+            const fail = (text) => window.showToast(text, 'fas fa-exclamation-triangle text-red-400');
+            if (window.chatRecording) return;
+            if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { fail('הדפדפן הזה לא תומך בהקלטה'); return; }
+            window.chatRecording = true;
+            mic.disabled = true;
+            let stream;
+            try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+            catch (error) { window.chatRecording = false; mic.disabled = false; fail('צריך לאשר גישה למיקרופון'); return; }
+            const type = ['audio/mp4', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+            const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 24000, ...(type ? { mimeType: type } : {}) });
+            const chunks = [], started = Date.now();
+            let send = false, timer = null;
+            const bar = el('div', 'display:flex;gap:8px;align-items:center;padding:10px;border-top:1px solid #334155;flex-shrink:0');
+            bar.id = 'recordBar';
+            const clock = el('div', 'flex:1;color:#f87171;font-weight:800;font-size:17px', '● מקליט 0:00');
+            const button = (text, color, id, keep) => {
+                const b = el('button', 'padding:11px 18px;border-radius:10px;color:#fff;font-weight:800;background:' + color, text);
+                b.type = 'button';
+                b.id = id;
+                b.onclick = () => stop(keep);
+                return b;
+            };
+            const stop = (keep) => { send = keep; clearInterval(timer); if (recorder.state !== 'inactive') recorder.stop(); };
+            bar.append(clock, button('ביטול', '#334155', 'recordCancel', false), button('שליחה', '#e62429', 'recordSend', true));
+            recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+            recorder.onstop = () => {
+                stream.getTracks().forEach((track) => track.stop());
+                bar.remove();
+                form.style.display = 'flex';
+                mic.disabled = false;
+                window.chatRecording = false;
+                if (!send || !chunks.length) return;
+                const reader = new FileReader();
+                reader.onload = () => reader.result.length > 900000 ? fail('ההקלטה ארוכה מדי') : sendAudio(reader.result);
+                reader.readAsDataURL(new Blob(chunks, { type: (recorder.mimeType || type || 'audio/webm').split(';')[0] }));
+            };
+            form.style.display = 'none';
+            form.after(bar);
+            recorder.start();
+            timer = setInterval(() => {
+                if (!bar.isConnected) { stop(false); return; } // יצאו מהצ'אט
+                const seconds = Math.floor((Date.now() - started) / 1000);
+                clock.textContent = '● מקליט ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+                if (seconds >= 60) stop(true);
+            }, 300);
+        }
         function openConversation(person) {
             if (stopMessages) stopMessages();
             openPeer = person.uid;
@@ -3972,37 +4100,64 @@
             input.autocomplete = 'off';
             const send = el('button', 'flex-shrink:0;padding:11px 18px;border-radius:10px;background:#e62429;color:#fff;font-weight:800', 'שליחה');
             send.id = 'chatSend';
-            form.append(input, send);
+            const tool = 'flex-shrink:0;width:44px;height:44px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:20px';
+            const picker = el('input', 'display:none');
+            picker.type = 'file';
+            picker.accept = 'image/*';
+            picker.id = 'chatImageFile';
+            const photo = el('button', tool, '📷');
+            photo.type = 'button';
+            photo.id = 'chatPhoto';
+            photo.setAttribute('aria-label', 'שליחת תמונה');
+            photo.onclick = () => picker.click();
+            const mic = el('button', tool, '🎤');
+            mic.type = 'button';
+            mic.id = 'chatMic';
+            mic.setAttribute('aria-label', 'הקלטת הודעה קולית');
+            form.append(picker, photo, mic, input, send);
             card.append(messages, form);
+            const post = async (content) => {
+                const time = Date.now();
+                try {
+                    await setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), lastAt: time, lastFrom: me });
+                    await setDoc(doc(db, 'chats/' + id + '/messages', time + '-' + Math.random().toString(36).slice(2, 8)), { from: me, text: '', created: time, ...content });
+                    return true;
+                } catch (error) {
+                    window.showToast('ההודעה לא נשלחה (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                    return false;
+                }
+            };
             form.onsubmit = async (event) => {
                 event.preventDefault();
                 const text = input.value.trim();
                 if (!text) return;
                 input.value = '';
-                const time = Date.now();
-                try {
-                    await setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), lastAt: time, lastFrom: me });
-                    await setDoc(doc(db, 'chats/' + id + '/messages', time + '-' + Math.random().toString(36).slice(2, 8)), { from: me, text, created: time });
-                } catch (error) {
-                    input.value = text;
-                    window.showToast('ההודעה לא נשלחה (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
-                }
+                if (!await post({ text })) input.value = text;
             };
+            picker.onchange = async () => {
+                const file = picker.files[0];
+                picker.value = '';
+                if (!file) return;
+                photo.disabled = true;
+                try { await post({ image: await shrinkChatImage(file) }); }
+                catch (error) { window.showToast('לא הצלחנו לקרוא את התמונה', 'fas fa-exclamation-triangle text-red-400'); }
+                photo.disabled = false;
+            };
+            mic.onclick = () => recordVoice(form, mic, (audio) => post({ audio }));
             stopMessages = onSnapshot(query(collection(db, 'chats/' + id + '/messages'), orderBy('created'), limitToLast(200)), (snapshot) => {
-                messages.textContent = '';
+                const shown = new Map([...messages.querySelectorAll('.chat-bubble')].map((node) => [node.dataset.id, node]));
+                [...messages.children].forEach((node) => { if (!node.classList.contains('chat-bubble')) node.remove(); });
                 if (!snapshot.docs.length) messages.appendChild(el('p', 'color:#64748b;text-align:center', 'עדיין אין הודעות. כתבו את הראשונה 👋'));
-                let latest = 0;
+                let latest = 0, added = false;
                 snapshot.docs.forEach((d) => {
                     const m = d.data();
                     latest = Math.max(latest, m.created);
-                    const mine = m.from === me;
-                    const bubble = el('div', 'max-width:80%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'));
-                    bubble.className = mine ? 'chat-bubble mine' : 'chat-bubble';
-                    bubble.appendChild(el('div', '', m.text));
-                    bubble.appendChild(el('div', 'font-size:10px;opacity:.7;text-align:left', new Date(m.created).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })));
-                    messages.appendChild(bubble);
+                    if (shown.has(d.id)) { shown.delete(d.id); return; }
+                    messages.appendChild(messageBubble(id, d.id, m, me, messages));
+                    added = true;
                 });
-                messages.scrollTop = messages.scrollHeight;
+                shown.forEach((node) => node.remove()); // נמחקו
+                if (added) messages.scrollTop = messages.scrollHeight;
                 if (latest) markRead(id, latest);
                 updateChatBadge();
             }, (error) => {
@@ -4386,7 +4541,7 @@
             if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && field.value) return true;
             var editor = document.getElementById('addMovieModal');
             var chat = document.getElementById('chatInput');
-            return (editor && !editor.classList.contains('hidden')) || !!(chat && chat.value);
+            return (editor && !editor.classList.contains('hidden')) || !!(chat && chat.value) || !!window.chatRecording;
         }
         function check() {
             if (!current || document.hidden) return;
