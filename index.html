@@ -2351,6 +2351,16 @@
             }
         }
 
+        // סרטי אקס-מן ודדפול אינם חלק מה-MCU, גם אם נשמרו או נוספו כך בטעות
+        function fixNonMcu() {
+            moviesData.forEach(function(m) {
+                if (m.cat !== 'mcu') return;
+                if (/דדפול|deadpool/i.test(m.title)) m.cat = 'deadpool';
+                else if (['ארבעת המופלאים', 'ארבעת המופלאים: עלייתו של הגולש הכסוף', 'ארבעת המופלאים (2015)'].indexOf(m.title) !== -1) m.cat = 'fantastic';
+                else if (/אקס[\s\-־–]*מן|x[\s\-]*men|וולברין|wolverine|לוגאן|מוטנט/i.test(m.title)) m.cat = 'xmen';
+            });
+        }
+
         function renderMovies() {
             var grid = document.getElementById('moviesGrid');
             var emptyState = document.getElementById('emptyState');
@@ -2358,6 +2368,7 @@
             var customActionBar = document.getElementById('customCategoryActionBar');
             var currentCustomTitleEl = document.getElementById('currentCustomCatTitle');
             if (!grid) return;
+            fixNonMcu();
 
             var searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
 
@@ -2373,12 +2384,16 @@
                 if (customActionBar) customActionBar.classList.add('hidden');
             }
 
+            // סרטי מארוול של אולפנים אחרים, שאינם ב-MCU
+            var outsideMcu = /ונום|venom|מורביוס|morbius|מאדאם ווב|madame web|קרייבן|kraven|בלייד|blade|גוסט ריידר|ghost rider|אלקטרה|elektra/i;
+
             var filtered = moviesData.filter(function(m) {
+                if (currentCategory === 'mcu' && outsideMcu.test(m.title)) return false;
                 // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
                 if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
                 if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
                 var inView = openList ? listHas(openList, m) : m.cat === currentCategory ||
-                    (currentCategory === 'mcu' && m.title === "ויז'ן קווסט") || // סדרה שמופיעה גם ב-MCU
+                    (currentCategory === 'mcu' && (m.title === "ויז'ן קווסט" || m.title === 'דדפול & וולברין')) || // מופיעים גם ב-MCU
                     (currentCategory === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
                 if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
                     return false;
