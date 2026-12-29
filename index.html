@@ -165,6 +165,7 @@
             <button onclick="window.filterCategory('mcu', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">היקום הראשי (MCU)</button>
             <button onclick="window.filterCategory('xmen', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">אקס-מן</button>
             <button onclick="window.filterCategory('deadpool', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">דדפול</button>
+            <button onclick="window.filterCategory('fantastic', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">ארבעת המופלאים</button>
             <button onclick="window.filterCategory('series', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סדרות</button>
             <button onclick="window.filterCategory('upcoming', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סרטים עתידיים</button>
             <button onclick="window.filterCategory('ratings', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">⭐ הדירוגים שלי</button>
@@ -412,6 +413,7 @@
                                 <option value="mcu">היקום הראשי (MCU)</option>
                                 <option value="xmen">אקס-מן</option>
                                 <option value="deadpool">דדפול</option>
+                                <option value="fantastic">ארבעת המופלאים</option>
                                 <option value="series">סדרה</option>
                             </select>
                         </div>
@@ -767,7 +769,11 @@
             { after: "וולברין", movie: { title: "המוטנטים החדשים", year: 2020, cat: "xmen", poster: "", plot: "חמישה מוטנטים צעירים כלואים במוסד סודי." } },
             { after: "המוטנטים החדשים", movie: { title: "לוגאן", year: 2017, cat: "xmen", poster: "", plot: "בעתיד, לוגאן המזדקן מגן על ילדה מוטנטית." } },
             { after: "הנוקמים: דומסדיי", movie: { title: "הנוקמים: מלחמות סודיות", year: 2027, cat: "mcu", releaseDate: "2027-12-17", poster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", autoPoster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", plot: "ממשיך את אירועי דומסדיי: אחרי קריסת הרב-יקום, דוקטור דום שולט בעולם שיצר, Battleworld. סיום סאגת הרב-יקום. בימוי: אנתוני וג׳ו רוסו. בקאסט: רוברט דאוני ג׳וניור, כריס אוונס, פדרו פסקל, אנתוני מאקי, פלורנס פיו, ונסה קירבי, טום הולנד ועוד." } },
-            { after: "ת'אנדרבולטס*", movie: { title: "ארבעת המופלאים: צעדים ראשונים", year: 2025, cat: "mcu", poster: "", plot: "בעולם רטרו-עתידני משנות ה-60, ארבעת המופלאים מגינים על כדור הארץ מפני גלקטוס והגולש הכסוף." } }
+            { after: "ת'אנדרבולטס*", movie: { title: "ארבעת המופלאים: צעדים ראשונים", year: 2025, cat: "mcu", poster: "", plot: "בעולם רטרו-עתידני משנות ה-60, ארבעת המופלאים מגינים על כדור הארץ מפני גלקטוס והגולש הכסוף." } },
+            { after: "ארבעת המופלאים: צעדים ראשונים", movie: { title: "ספיידרמן: יום חדש", year: 2026, cat: "mcu", poster: "", plot: "כמה שנים אחרי שהעולם שכח אותו, פיטר פארקר חי לבדו ומקדיש את עצמו להגנה על ניו יורק, עד שאיום חדש ושינוי בכוחותיו מאלצים אותו להתמודד." } },
+            { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים", year: 2005, cat: "fantastic", poster: "", plot: "ארבעה אסטרונאוטים ויריבם נחשפים לקרינה קוסמית ומקבלים כוחות על." } },
+            { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים: עלייתו של הגולש הכסוף", year: 2007, cat: "fantastic", poster: "", plot: "הגולש הכסוף מגיע לכדור הארץ ומבשר על בואו של גלקטוס." } },
+            { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים (2015)", year: 2015, cat: "fantastic", poster: "", plot: "ארבעה צעירים נשלחים ליקום חלופי וחוזרים עם יכולות חדשות ומסוכנות." } }
         ];
 
         function addNewTitles() {
@@ -912,7 +918,11 @@
             "ת'אנדרבולטס*": "Thunderbolts*",
             "הענק הירוק המדהים": "The Incredible Hulk (film)",
             "הנצחיים": "Eternals (film)",
-            "ארבעת המופלאים: צעדים ראשונים": "The Fantastic Four: First Steps"
+            "ארבעת המופלאים: צעדים ראשונים": "The Fantastic Four: First Steps",
+            "ספיידרמן: יום חדש": "Spider-Man: Brand New Day",
+            "ארבעת המופלאים": "Fantastic Four (2005 film)",
+            "ארבעת המופלאים: עלייתו של הגולש הכסוף": "Fantastic Four: Rise of the Silver Surfer",
+            "ארבעת המופלאים (2015)": "Fantastic Four (2015 film)"
         };
 
         // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
@@ -1101,7 +1111,7 @@
             posterImg.src = movie.poster;
 
             var catObj = findList(movie.cat);
-            var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : 'MCU')));
+            var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : (movie.cat === 'fantastic' ? 'ארבעת המופלאים' : 'MCU'))));
             document.getElementById('modalCategory').innerHTML = '<i class="fas fa-film text-marvel-red"></i> <span>' + catLabel + '</span>';
 
             updateModalWatchedButtonState();
@@ -1594,6 +1604,7 @@
                 <option value="mcu">היקום הראשי (MCU)</option>
                 <option value="xmen">אקס-מן</option>
                 <option value="deadpool">דדפול</option>
+                <option value="fantastic">ארבעת המופלאים</option>
                 <option value="series">סדרה</option>
             `;
         }
@@ -1725,6 +1736,10 @@
             "הענק הירוק המדהים": "112 דקות",
             "הנצחיים": "156 דקות",
             "ארבעת המופלאים: צעדים ראשונים": "115 דקות",
+            "ספיידרמן: יום חדש": "144 דקות",
+            "ארבעת המופלאים": "106 דקות",
+            "ארבעת המופלאים: עלייתו של הגולש הכסוף": "92 דקות",
+            "ארבעת המופלאים (2015)": "100 דקות",
             "הנוקמים: דומסדיי": "151 דקות",
             "אקס־מן: ההתחלה": "132 דקות",
             "אקס־מן: העתיד שהיה": "132 דקות",
@@ -2363,7 +2378,8 @@
                 if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
                 if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
                 var inView = openList ? listHas(openList, m) : m.cat === currentCategory ||
-                    (currentCategory === 'mcu' && m.title === "ויז'ן קווסט"); // סדרה שמופיעה גם ב-MCU
+                    (currentCategory === 'mcu' && m.title === "ויז'ן קווסט") || // סדרה שמופיעה גם ב-MCU
+                    (currentCategory === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
                 if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
                     return false;
                 }
@@ -2409,7 +2425,7 @@
                 card.onclick = function() { openModal(movie.id); };
 
                 var catObj = findList(movie.cat);
-                var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : 'MCU')));
+                var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : (movie.cat === 'fantastic' ? 'ארבעת המופלאים' : 'MCU'))));
 
                 card.innerHTML = `
                     <div class="relative aspect-[2/3] overflow-hidden bg-slate-950">
