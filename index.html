@@ -694,7 +694,8 @@
             watched: 'mcu_watched_movies_list',
             categories: 'mcu_custom_categories_list',
             trash: 'mcu_deleted_movies_bin',
-            added: 'mcu_added_titles'
+            added: 'mcu_added_titles',
+            hidden: 'mcu_hidden_by_admin'
         };
 
         // כותרים שנוספו לאתר אחרי שכבר היו לאנשים רשימות שמורות
@@ -757,12 +758,13 @@
             customCategories = data.categories || [];
             deletedMoviesBin = data.trash || [];
             addedTitles = data.added || [];
+            hiddenByAdmin = data.hidden || [];
             addNewTitles();
             migrateLists();
         }
 
         function collectData() {
-            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles };
+            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles, hidden: hiddenByAdmin };
         }
 
         function loadSavedData() {
@@ -929,7 +931,7 @@
             }, 3000);
         }
 
-        function showConfirmModal(message, onConfirm) {
+        function showConfirmModal(message, onConfirm, extra) {
             var modal = document.getElementById('customConfirmModal');
             var msgEl = document.getElementById('customConfirmMessage');
             var yesBtn = document.getElementById('customConfirmYesBtn');
@@ -938,6 +940,20 @@
             if (!modal || !msgEl || !yesBtn || !noBtn) return;
 
             msgEl.textContent = message;
+
+            var oldExtra = document.getElementById('customConfirmExtraBtn');
+            if (oldExtra) oldExtra.remove();
+            yesBtn.textContent = extra ? 'רק לי' : 'אישור';
+            if (extra) {
+                var extraBtn = document.createElement('button');
+                extraBtn.id = 'customConfirmExtraBtn';
+                extraBtn.type = 'button';
+                extraBtn.textContent = 'אצל כולם';
+                extraBtn.className = 'w-full font-bold py-2.5 rounded-xl transition';
+                extraBtn.style.cssText = 'background:#e62429;color:#fff';
+                extraBtn.onclick = function() { modal.classList.add('hidden'); extra(); };
+                yesBtn.parentNode.insertBefore(extraBtn, noBtn);
+            }
 
             var handleYes = function() {
                 modal.classList.add('hidden');
@@ -1093,35 +1109,33 @@
             if (!isAdminLoggedIn) return;
 
             // Global Deletion (Sent to Trash Bin)
-            showConfirmModal((movie.sharedId ? 'שימו לב: הסרט יימחק אצל כל המשתמשים. ' : '') + 'האם אתה בטוח שברצונך למחוק סרט זה? (הסרט יועבר לסל המחזור ותוכל לשחזר אותו בעת הצורך)', function() {
+            function remove(forEveryone) {
                 closeModal();
-                // Move to Trash Bin
+                if (forEveryone && !removedLoaded) { publishRemovedTitles(removedTitles); return; }
+
                 var trashed = JSON.parse(JSON.stringify(movie));
-                delete trashed.sharedId;
-                delete trashed.sharedPoster;
+                if (forEveryone) trashed.removedForAll = true;
+                else if (movie.sharedId) addedTitles.push('dismissed:' + movie.sharedId);
                 deletedMoviesBin.push(trashed);
                 saveTrashBinToStorage();
 
-                // Remove from main list
+                var watchedNow = moviesData.filter(function(m) { return m.id !== movieId && watchedMovies.indexOf(m.id) !== -1; });
                 moviesData = moviesData.filter(function(m) { return m.id !== movieId; });
-                watchedMovies = watchedMovies.filter(function(id) { return id !== movieId; });
-
-                // Re-index remaining movies
-                moviesData.forEach(function(m, idx) {
-                    m.id = idx + 1;
-                });
+                moviesData.forEach(function(m, idx) { m.id = idx + 1; });
+                watchedMovies = watchedNow.map(function(m) { return m.id; });
 
                 saveMoviesListToStorage();
                 saveWatchedListToStorage();
+                if (forEveryone && removedTitles.indexOf(movie.title) === -1) publishRemovedTitles(removedTitles.concat(movie.title));
 
                 updateProgress();
                 renderMovies();
-                // מנהל שמוחק סרט משותף מוחק אותו אצל כולם
-                if (movie.sharedId) {
-                    publishSharedMovies(sharedMovies.filter(function(x) { return x.sharedId !== movie.sharedId; }));
-                }
-                showToast('הסרט נמחק והועבר לסל המחזור!', 'fas fa-trash text-amber-400');
-            });
+                showToast(forEveryone ? 'הסרט נמחק אצל כולם (נמצא בסל המחזור שלך)' : 'הסרט נמחק והועבר לסל המחזור!', 'fas fa-trash text-amber-400');
+            }
+
+            showConfirmModal(isOwner ? 'למחוק את "' + movie.title + '"?' : 'האם אתה בטוח שברצונך למחוק סרט זה? (הסרט יועבר לסל המחזור ותוכל לשחזר אותו בעת הצורך)',
+                function() { remove(false); },
+                isOwner ? function() { remove(true); } : null);
         }
 
         function openTrashBinModal() {
@@ -1184,6 +1198,12 @@
             restoredItem.id = nextId;
 
             moviesData.push(restoredItem);
+
+            if (restoredItem.sharedId) addedTitles = addedTitles.filter(function(t) { return t !== 'dismissed:' + restoredItem.sharedId; });
+            // שחזור של סרט שנמחק אצל כולם מחזיר אותו לכולם
+            var forAll = restoredItem.removedForAll;
+            delete restoredItem.removedForAll;
+            if (forAll && isOwner) publishRemovedTitles(removedTitles.filter(function(t) { return t !== restoredItem.title; }));
 
             saveMoviesListToStorage();
             saveTrashBinToStorage();
@@ -1667,6 +1687,69 @@
         var sharedMovies = [];
         var sharedMoviesLoaded = false;
 
+        // ===== מחיקה אצל כולם (רק לאימייל המנהל) =====
+        var isOwner = false;
+        var removedTitles = [];
+        var removedLoaded = false;
+        var hiddenByAdmin = [];
+
+        function setOwner(value) { isOwner = value; }
+
+        function receiveRemovedTitles(titles) {
+            removedLoaded = !!titles;
+            removedTitles = titles || [];
+            if (titles) syncRemovedTitles();
+        }
+
+        // מסתיר ולא מוחק, כדי שאם המנהל ישחזר, הסרט יחזור לאותו מקום עם סימון "נצפה"
+        function syncRemovedTitles() {
+            var before = JSON.stringify([moviesData, hiddenByAdmin]);
+            var watchedNow = moviesData.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; });
+
+            var stillHidden = [];
+            hiddenByAdmin.forEach(function(entry) {
+                if (removedTitles.indexOf(entry.movie.title) !== -1) { stillHidden.push(entry); return; }
+                if (moviesData.concat(deletedMoviesBin).some(function(m) { return m.title === entry.movie.title; })) return;
+                var at = moviesData.findIndex(function(m) { return m.title === entry.after; });
+                var movie = Object.assign({}, entry.movie);
+                moviesData.splice(at === -1 ? (entry.after ? moviesData.length : 0) : at + 1, 0, movie);
+                if (entry.watched) watchedNow.push(movie);
+            });
+            hiddenByAdmin = stillHidden;
+
+            var previous = '';
+            moviesData = moviesData.filter(function(m) {
+                if (removedTitles.indexOf(m.title) === -1) { previous = m.title; return true; }
+                if (!hiddenByAdmin.some(function(e) { return e.movie.title === m.title; })) {
+                    hiddenByAdmin.push({ movie: Object.assign({}, m), after: previous, watched: watchedNow.indexOf(m) !== -1 });
+                }
+                return false;
+            });
+
+            moviesData.forEach(function(m, i) { m.id = i + 1; });
+            watchedMovies = watchedNow.filter(function(m) { return moviesData.indexOf(m) !== -1; }).map(function(m) { return m.id; });
+            if (JSON.stringify([moviesData, hiddenByAdmin]) === before) return;
+            saveMoviesListToStorage();
+            saveWatchedListToStorage();
+            updateProgress();
+            renderMovies();
+        }
+
+        function publishRemovedTitles(titles) {
+            if (!removedLoaded || !window.saveRemovedToCloud) {
+                showToast('הנתונים המשותפים עוד לא נטענו. נסו שוב.', 'fas fa-exclamation-triangle text-red-400');
+                return false;
+            }
+            var previous = removedTitles;
+            receiveRemovedTitles(titles);
+            window.saveRemovedToCloud(titles).catch(function(error) {
+                console.error(error);
+                receiveRemovedTitles(previous);
+                showToast('לא נשמר לכולם: בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+            });
+            return true;
+        }
+
         function receiveSharedMovies(items) {
             sharedMoviesLoaded = !!items;
             sharedMovies = items || [];
@@ -1691,7 +1774,8 @@
                     if (existing.sharedPoster === data.poster) delete data.poster;
                     else existing.sharedPoster = data.poster;
                     Object.assign(existing, data);
-                } else if (!deletedMoviesBin.some(same)) {
+                } else if (!deletedMoviesBin.some(same) && addedTitles.indexOf('dismissed:' + item.sharedId) === -1 &&
+                           !hiddenByAdmin.some(function(e) { return e.movie.sharedId === item.sharedId; })) {
                     var at = moviesData.findIndex(function(m) { return m.title === item.after; });
                     data.sharedPoster = data.poster;
                     moviesData.splice(at === -1 ? moviesData.length : at + 1, 0, data);
@@ -1776,7 +1860,7 @@
             var added = false;
             sharedLists.forEach(function(list) {
                 list.movies.forEach(function(x) {
-                    if (moviesData.concat(deletedMoviesBin).some(function(m) { return m.title === x.title; })) return;
+                    if (removedTitles.indexOf(x.title) !== -1 || moviesData.concat(deletedMoviesBin).some(function(m) { return m.title === x.title; })) return;
                     var id = Math.max.apply(null, [0].concat(moviesData.map(function(m) { return m.id; }))) + 1;
                     moviesData.push(Object.assign({}, x, { id: id }));
                     added = true;
@@ -2673,6 +2757,21 @@
                 window.receiveSharedMovies(snapshot.exists() ? JSON.parse(snapshot.data().data) : []);
             }, (error) => console.error(error));
         }
+        const removedDoc = doc(db, 'shared', 'removed');
+        let stopRemoved = null;
+        window.saveRemovedToCloud = (titles) => setDoc(removedDoc, { data: JSON.stringify(titles), updated: Date.now() });
+        function watchRemovedTitles() {
+            stopRemoved = onSnapshot(removedDoc, (snapshot) => {
+                if (!snapshot.exists() && snapshot.metadata && snapshot.metadata.fromCache) return;
+                window.receiveRemovedTitles(snapshot.exists() ? JSON.parse(snapshot.data().data) : []);
+            }, (error) => console.error(error));
+        }
+        // רק לאימייל שבכללי Firebase מותר לכתוב, וכך האתר יודע מי המנהל
+        function checkOwner(number) {
+            setDoc(doc(db, 'shared', 'owner'), { checked: Date.now() })
+                .then(() => { if (number === loadNumber) window.setOwner(true); })
+                .catch(() => {});
+        }
         function watchSharedLists() {
             stopShared = onSnapshot(sharedDoc,
                 (snapshot) => window.receiveSharedLists(snapshot.exists() ? JSON.parse(snapshot.data().data) : []),
@@ -2683,6 +2782,9 @@
             window.receiveSharedLists(null);
             if (stopSharedMovies) { stopSharedMovies(); stopSharedMovies = null; }
             window.receiveSharedMovies(null);
+            if (stopRemoved) { stopRemoved(); stopRemoved = null; }
+            window.receiveRemovedTitles(null);
+            window.setOwner(false);
             const number = ++loadNumber;
             activeUser = user;
             clearTimeout(saveTimer);
@@ -2718,6 +2820,8 @@
             window.loadPosters();
             watchSharedLists();
             watchSharedMovies();
+            watchRemovedTitles();
+            checkOwner(number);
             if (failure) syncProblem(failure);
             else if (!cloud || unsynced) dataChanged();
         });
