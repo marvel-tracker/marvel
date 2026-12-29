@@ -2348,13 +2348,84 @@
 
         // ===== טריילרים (קישורי יוטיוב שהמנהל מדביק, משותפים לכולם) =====
         var trailers = {};
+        // טריילרים שמגיעים עם האתר (מזהי יוטיוב). קישור שהמנהל מדביק מחליף אותם
+        var DEFAULT_TRAILERS = {
+         "קפטן אמריקה: הנוקם הראשון": "JerVrbLldXw",
+         "קפטן מארוול": "Z1BCujX3pw8",
+         "איירון מן": "8ugaeA-nMTc",
+         "איירון מן 2": "C1rnfQJJmqc",
+         "תור": "JOddp-nlNvQ",
+         "הנוקמים": "eOrNdBpGMv8",
+         "איירון מן 3": "Ke1Y3P9D0Bc",
+         "תור: העולם האפל": "npvJ9FTgZbM",
+         "קפטן אמריקה: חייל החורף": "7SlILk2WMTI",
+         "שומרי הגלקסיה": "b7yOuhI1dzU",
+         "שומרי הגלקסיה חלק 2": "wUn05hdkhjM",
+         "הנוקמים: עידן אולטרון": "tmeOjFno6Do",
+         "אנטמן": "pWdKf3MneyI",
+         "קפטן אמריקה: מלחמת האזרחים": "uVdV-lxRPFo",
+         "האלמנה השחורה": "ybji16u608U",
+         "הפנתר השחור": "5pqt4m_PxhI",
+         "ספיידרמן: השיבה הביתה": "rk-dF1lIbIg",
+         "דוקטור סטריינג׳": "B4aI54T79Ik",
+         "תור: ראגנארוק": "1TVhYrbGqzA",
+         "אנטמן והצרעה": "8_rTIAOohas",
+         "הנוקמים: מלחמת האינסוף": "QwievZ1Tx-8",
+         "הנוקמים: סוף המשחק": "TcMBFSGVi1c",
+         "לוקי — עונה 1": "nW948Va-l10",
+         "לוקי — עונה 2": "dug56u8NN7g",
+         "ספיידרמן: רחוק מהבית": "DYYtuKyMtY8",
+         "וונדה-ויז'ן": "sj9J2ecsSpo",
+         "שאנג-צ׳י ואגדת עשר הטבעות": "8YjFbMbfXaQ",
+         "ספיידרמן: אין דרך הביתה": "JfVOs4VSpmA",
+         "דוקטור סטריינג׳ בממדי הטירוף": "aWzlQ2N6qqg",
+         "דדפול": "ONHBaC-pfsk",
+         "דדפול 2": "OZCNwL8UzD4",
+         "אקס־מן": "9ZxgR2Fw5CA",
+         "אקס־מן 2": "gVXQn9mCEIQ",
+         "אקס־מן: המפלט האחרון": "ZQ0v5dXbw7M",
+         "דדפול & וולברין": "73_1biulkYk",
+         "תור: אהבה ורעם": "Go8nTmfrQd8",
+         "הפנתר השחור: ואקנדה לנצח": "_Z3QKkl1WyM",
+         "אנטמן והצרעה: קוונטומאניה": "50SIVywcPYE",
+         "ויז'ן קווסט": "oSVTAUKyrL8",
+         "שומרי הגלקסיה 3": "u3V5KDHRQvk",
+         "המארוולס": "YZNQnfrGD2Q",
+         "קפטן אמריקה: עולם חדש מופלא": "FEa9pPqGhPY",
+         "ת'אנדרבולטס*": "hUUszE29jS0",
+         "פלקון וחייל החורף": "IWBsDaFWyTE",
+         "הענק הירוק המדהים": "xbqNb2PFKKA",
+         "הנצחיים": "x_me3xsvDgk",
+         "הנוקמים: דומסדיי": "edQwYqXXHvw",
+         "אקס־מן: ההתחלה": "UrbHykKUfTM",
+         "אקס־מן: העתיד שהיה": "pK2zYHWDZKo",
+         "אקס־מן המקור: וולברין": "BTvMbWYxFw4",
+         "אקס־מן: אפוקליפסה": "Yr6co1xJEVs",
+         "אקס־מן: הפניקס האפלה": "1-q8C_c-nlM",
+         "וולברין": "wemqF4hBTfw",
+         "המוטנטים החדשים": "W_vJhUAOFpI",
+         "לוגאן": "Div0iP65aZo",
+         "ארבעת המופלאים: צעדים ראשונים": "pAsmrKyMqaA",
+         "ספיידרמן: יום חדש": "BwntXFBNfOA",
+         "ארבעת המופלאים": "cLFDV72pa-s",
+         "ארבעת המופלאים: עלייתו של הגולש הכסוף": "l2Pxa11A9iI",
+         "ארבעת המופלאים (2015)": "_rRoD28-WgU",
+         "ספיידרמן": "t06RUxPbp_c",
+         "ספיידרמן 2": "rBiJ_phzXiE",
+         "ספיידרמן 3": "UFJFbgPLFWo",
+         "ספיידרמן המופלא": "DDLx4Qkhu3U",
+         "ספיידרמן המופלא 2": "DlM2CWNTQ84",
+         "ספיידרמן: ממד העכביש": "g4Hbz2jLxvQ",
+         "ספיידרמן: ברחבי ממדי העכביש": "cqGjhVJWtEg"
+        };
+        function defaultTrailer(title) { return DEFAULT_TRAILERS.hasOwnProperty(title) ? 'https://www.youtube.com/watch?v=' + DEFAULT_TRAILERS[title] : ''; }
         function youtubeLink(value) {
             try {
                 var url = new URL(value);
                 return url.protocol === 'https:' && /^((www|m)\.)?youtube\.com$|^youtu\.be$/.test(url.hostname) ? url.href : '';
             } catch (e) { return ''; }
         }
-        function trailerOf(m) { return youtubeLink(trailers[m.title] || ''); }
+        function trailerOf(m) { return youtubeLink(trailers[m.title] || defaultTrailer(m.title)); }
         function receiveTrailers(map) { trailers = map || {}; renderMovies(); }
         function showTrailerField(value) {
             document.getElementById('addTrailerBox').style.display = isAdminLoggedIn ? '' : 'none';
@@ -2364,7 +2435,7 @@
             if (!isAdminLoggedIn || !window.saveTrailersToCloud) return;
             var next = Object.assign({}, trailers);
             if (oldTitle) delete next[oldTitle];
-            if (link) next[title] = link; else delete next[title];
+            if (link && link !== defaultTrailer(title)) next[title] = link; else delete next[title];
             if (JSON.stringify(next) === JSON.stringify(trailers)) return;
             var previous = trailers;
             trailers = next;
@@ -2904,7 +2975,7 @@
             document.getElementById('addYear').value = movie.year;
             renderCatChoices('addCats', keysOf(movie));
             document.getElementById('addPoster').value = movie.poster;
-            showTrailerField(trailers[movie.title] || '');
+            showTrailerField(trailerOf(movie));
             document.getElementById('addPlot').value = movie.plot;
             document.getElementById('addReleaseDate').value = movie.releaseDate || '';
             document.getElementById('addDuration').value = durationText(movie);
