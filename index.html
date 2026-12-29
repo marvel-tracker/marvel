@@ -2481,7 +2481,12 @@
         function numberInList(movie, key) {
             if (isUpcoming(movie)) return null;
             var members = moviesData.filter(function(m) { return inList(m, key); });
-            if (key === 'spiderman') members.sort(function(a, b) { return spideyRank(a) - spideyRank(b); });
+            if (key === 'spiderman') {
+                // כל כותרת (שחקן) ממוספרת מ-1 בנפרד
+                var group = Math.floor(spideyRank(movie) / 1000);
+                members = members.filter(function(m) { return Math.floor(spideyRank(m) / 1000) === group; })
+                    .sort(function(a, b) { return spideyRank(a) - spideyRank(b); });
+            }
             var at = members.indexOf(movie);
             if (at === -1) at = moviesData.filter(function(m) { return inList(m, 'all'); }).indexOf(movie);
             return at + 1;
