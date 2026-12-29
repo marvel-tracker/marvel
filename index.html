@@ -3493,10 +3493,12 @@
             stopAnnouncement = onSnapshot(doc(db, 'shared', 'announcement'), (snapshot) => {
                 const data = snapshot.exists() ? snapshot.data() : {};
                 const first = lastAnnouncement === null;
+                if (first && snapshot.metadata?.fromCache) return; // מחכים לתשובה מהשרת
                 if (data.created === lastAnnouncement) return;
                 lastAnnouncement = data.created || 0;
-                // הודעה ישנה לא קופצת למי שנכנס לאתר אחר כך
-                if (data.text && (!first || Date.now() - data.created < 60000)) showAnnouncement(data.text);
+                // מה שכבר היה כשנכנסו לא מוצג: רק הודעה שנשלחה בזמן שנמצאים באתר
+                // (הגבלת 2 הדקות מונעת הודעה ישנה אחרי שהטלפון היה במצב שינה)
+                if (!first && data.text && Math.abs(Date.now() - data.created) < 120000) showAnnouncement(data.text);
             }, (error) => console.error(error));
         }
         // ===== באנים =====
