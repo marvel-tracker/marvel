@@ -2331,7 +2331,7 @@
     <script type="module">
         import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-        import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+        import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
         const firebaseConfig = {
             apiKey: "AIzaSyBBQ9VTwLIqGemnD1fcd3kV8hTVlAASZXY",
@@ -2466,6 +2466,71 @@
             try { await signOut(auth); } catch (error) { console.error(error); }
         });
         window.accountReady = true;
+        // ===== דף איפוס סיסמה (נפתח מהקישור שבמייל) =====
+        auth.languageCode = 'he'; // מייל האיפוס נשלח בעברית
+        const params = new URLSearchParams(location.search);
+        if (params.get('mode') === 'resetPassword') showResetPage(params.get('oobCode'));
+
+        function showResetPage(code) {
+            const page = document.createElement('div');
+            page.id = 'resetPage';
+            page.dir = 'rtl';
+            page.innerHTML = `
+                <style>
+                    #resetPage { position:fixed; inset:0; z-index:1000010; overflow-y:auto; display:flex; padding:20px; background:radial-gradient(circle at top,#3a0d14,#0b0f19 65%); color:#fff; font-family:inherit; }
+                    #resetPage form { margin:auto; width:100%; max-width:380px; box-sizing:border-box; padding:32px 24px; text-align:center; background:#171b26; border:1px solid #334155; border-top:5px solid #e62429; border-radius:20px; box-shadow:0 24px 60px #000a; }
+                    #resetPage .logo { display:inline-block; background:#e62429; font-weight:900; font-size:30px; padding:4px 18px; border-radius:4px; }
+                    #resetPage h1 { font-size:22px; margin:20px 0 6px; font-weight:800; }
+                    #resetPage p { color:#cbd5e1; font-size:14px; margin:0 0 16px; overflow-wrap:anywhere; }
+                    #resetPage input { width:100%; box-sizing:border-box; margin-bottom:10px; padding:13px; border-radius:12px; border:1px solid #475569; background:#0b0f19; color:#fff; font-size:16px; }
+                    #resetPage button, #resetPage a { display:block; width:100%; box-sizing:border-box; padding:13px; border:0; border-radius:12px; background:#e62429; color:#fff; font-weight:800; font-size:16px; cursor:pointer; text-decoration:none; }
+                    #resetPage [hidden] { display:none; }
+                </style>
+                <form novalidate>
+                    <span class="logo">MARVEL</span>
+                    <h1>בחירת סיסמה חדשה</h1>
+                    <p id="resetInfo">בודק את הקישור...</p>
+                    <div id="resetFields" hidden>
+                        <input id="resetPass1" type="password" autocomplete="new-password" placeholder="סיסמה חדשה (לפחות 6 תווים)">
+                        <input id="resetPass2" type="password" autocomplete="new-password" placeholder="הקלדה חוזרת של הסיסמה">
+                        <button type="submit">שמור סיסמה</button>
+                    </div>
+                    <a id="resetBack" hidden>לכניסה לאתר</a>
+                </form>`;
+            document.body.appendChild(page);
+            const info = page.querySelector('#resetInfo');
+            const fields = page.querySelector('#resetFields');
+            const back = page.querySelector('#resetBack');
+            back.href = location.pathname;
+            const badLink = () => {
+                info.textContent = 'הקישור לא תקין או שפג תוקפו. חזרו לאתר ובקשו מייל איפוס חדש.';
+                fields.hidden = true;
+                back.hidden = false;
+            };
+            verifyPasswordResetCode(auth, code).then((email) => {
+                info.textContent = 'לחשבון: ' + email;
+                fields.hidden = false;
+            }).catch(badLink);
+            page.querySelector('form').addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const first = page.querySelector('#resetPass1').value;
+                if (first.length < 6) { info.textContent = 'הסיסמה צריכה להכיל לפחות 6 תווים.'; return; }
+                if (first !== page.querySelector('#resetPass2').value) { info.textContent = 'שתי הסיסמאות לא זהות.'; return; }
+                const button = page.querySelector('button');
+                button.disabled = true;
+                try {
+                    await confirmPasswordReset(auth, code, first);
+                    info.textContent = '✅ הסיסמה עודכנה! אפשר להתחבר עם הסיסמה החדשה.';
+                    fields.hidden = true;
+                    back.hidden = false;
+                } catch (error) {
+                    if (error.code === 'auth/expired-action-code' || error.code === 'auth/invalid-action-code') badLink();
+                    else info.textContent = 'לא הצלחנו לשמור. נסו שוב (' + error.code + ')';
+                    button.disabled = false;
+                }
+            });
+        }
+
         // ===== סנכרון הנתונים של כל חשבון עם Firestore =====
         let loadNumber = 0, cloudReady = false, keepUnsynced = false, saveTimer = null;
         const userDoc = (uid) => doc(db, 'users', uid);
