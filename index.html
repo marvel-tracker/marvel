@@ -4303,5 +4303,47 @@
             setLabel(insidePreview || isPhone);
         })();
     </script>
+    <script id="autoUpdate">
+    // כשמתפרסמת גרסה חדשה, הדף מתרענן לבד ומציג "האתר עודכן"
+    (function () {
+        var KEY = 'marvelUpdated', current = '';
+        function tag(response) { return response.ok ? (response.headers.get('etag') || response.headers.get('last-modified') || '') : ''; }
+        // לא מרעננים באמצע כתיבה או עריכת סרט, כדי לא למחוק למשתמש את מה שכתב
+        function busy() {
+            var field = document.activeElement;
+            if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && field.value) return true;
+            var editor = document.getElementById('addMovieModal');
+            var chat = document.getElementById('chatInput');
+            return (editor && !editor.classList.contains('hidden')) || !!(chat && chat.value);
+        }
+        function check() {
+            if (!current || document.hidden) return;
+            fetch(location.pathname + '?check=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(function (response) {
+                var latest = tag(response);
+                if (!latest || latest === current || busy()) return;
+                var last = 0;
+                try { last = Number(sessionStorage.getItem(KEY + 'At')) || 0; } catch (e) {}
+                if (Date.now() - last < 120000) return;
+                try { sessionStorage.setItem(KEY, '1'); sessionStorage.setItem(KEY + 'At', String(Date.now())); } catch (e) {}
+                location.replace(location.pathname + '?u=' + Date.now());
+            }).catch(function () {});
+        }
+        // הגרסה שממנה הדף הזה נטען
+        fetch(location.href, { cache: 'force-cache' }).then(function (response) { current = tag(response); check(); }).catch(function () {});
+        setInterval(check, 60000);
+        document.addEventListener('visibilitychange', check);
+        var updated = false;
+        try { updated = sessionStorage.getItem(KEY) === '1'; sessionStorage.removeItem(KEY); } catch (e) {}
+        if (updated) {
+            var banner = document.createElement('div');
+            banner.id = 'updatedBanner';
+            banner.dir = 'rtl';
+            banner.textContent = '✅ האתר עודכן';
+            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1000010;background:#15803d;color:#fff;font-weight:900;font-size:18px;padding:12px 22px;border-radius:14px;white-space:nowrap';
+            document.body.appendChild(banner);
+            setTimeout(function () { banner.remove(); }, 5000);
+        }
+    })();
+    </script>
 </body>
 </html>
