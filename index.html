@@ -167,6 +167,7 @@
             <button onclick="window.filterCategory('deadpool', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">דדפול</button>
             <button onclick="window.filterCategory('series', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סדרות</button>
             <button onclick="window.filterCategory('upcoming', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סרטים עתידיים</button>
+            <button onclick="window.filterCategory('ratings', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">⭐ הדירוגים שלי</button>
             <div id="dynamicCatButtonsContainer" class="flex items-center gap-2 flex-wrap"></div>
             <button id="addCategoryBtn" onclick="window.openAddCategoryModal()" title="הוסף רשימה/קטגוריה חדשה" 
                 class="hidden bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-full text-sm transition items-center gap-1.5 shadow-lg border border-amber-300">
@@ -282,6 +283,16 @@
                             <i class="fas fa-check"></i>
                             <span id="modalWatchedText">סמן כנצפה</span>
                         </button>
+
+                        <div id="ratingBox" class="rounded-xl border border-amber-500/40 bg-slate-800/60 p-3" style="border:1px solid #92700c;border-radius:12px;padding:12px">
+                            <div style="font-weight:800;margin-bottom:8px;color:#fbbf24">⭐ הדירוג שלי (מ-1 עד 10)</div>
+                            <div style="display:flex;gap:8px">
+                                <input id="ratingInput" type="text" inputmode="decimal" maxlength="4" placeholder="למשל 8.5" onkeydown="if(event.key==='Enter')window.saveRating()"
+                                    style="flex:1;min-width:0;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px;text-align:center">
+                                <button type="button" id="ratingSave" onclick="window.saveRating()" style="padding:10px 16px;border-radius:10px;background:#f59e0b;color:#0b0f19;font-weight:800">שמירה</button>
+                                <button type="button" id="ratingRemove" onclick="window.removeRating()" style="padding:10px 12px;border-radius:10px;background:#334155;color:#fff;font-weight:700">מחיקה</button>
+                            </div>
+                        </div>
 
                         <button id="editPosterBtn" onclick="window.openEditMovieModalFromDetails()" class="hidden w-full py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border border-amber-500/50 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition">
                             <i class="fas fa-edit"></i>
@@ -699,11 +710,49 @@
             categories: 'mcu_custom_categories_list',
             trash: 'mcu_deleted_movies_bin',
             added: 'mcu_added_titles',
-            hidden: 'mcu_hidden_by_admin'
+            hidden: 'mcu_hidden_by_admin',
+            ratings: 'mcu_my_ratings'
         };
 
         // כותרים שנוספו לאתר אחרי שכבר היו לאנשים רשימות שמורות
         var addedTitles = [];
+        var myRatings = {}; // הדירוגים של המשתמש, לפי שם הסרט
+
+        function ratingOf(movie) {
+            return Object.prototype.hasOwnProperty.call(myRatings, movie.title) ? myRatings[movie.title] : null;
+        }
+
+        function showRating(movie) {
+            document.getElementById('ratingBox').style.display = isUpcoming(movie) ? 'none' : '';
+            var value = ratingOf(movie);
+            document.getElementById('ratingInput').value = value === null ? '' : value;
+            document.getElementById('ratingRemove').style.display = value === null ? 'none' : '';
+        }
+
+        function saveRating() {
+            var movie = moviesData.find(function(m) { return m.id === activeModalMovieId; });
+            if (!movie) return;
+            var text = document.getElementById('ratingInput').value.trim().replace(',', '.');
+            var value = Number(text);
+            if (!/^\d{1,2}(\.\d)?$/.test(text) || value < 1 || value > 10) {
+                showToast('כתבו מספר בין 1 ל-10, למשל 8.5', 'fas fa-pen text-amber-400');
+                return;
+            }
+            myRatings[movie.title] = value;
+            writeStored('ratings', myRatings);
+            showRating(movie);
+            renderMovies();
+            showToast('הדירוג נשמר: ' + value, 'fas fa-star text-amber-400');
+        }
+
+        function removeRating() {
+            var movie = moviesData.find(function(m) { return m.id === activeModalMovieId; });
+            if (!movie) return;
+            delete myRatings[movie.title];
+            writeStored('ratings', myRatings);
+            showRating(movie);
+            renderMovies();
+        }
         var NEW_TITLES = [
             { after: "וונדה-ויז'ן", movie: { title: "פלקון וחייל החורף", year: 2021, cat: "series", poster: "", plot: "אחרי סוף המשחק, סם וילסון ובאקי בארנס מתמודדים עם המורשת של קפטן אמריקה. העלילה מתרחשת ב-2024." } },
             { after: "ת'אנדרבולטס*", movie: { title: "הנוקמים: דומסדיי", year: 2026, cat: "mcu", poster: "", plot: "הנוקמים, ואקנדה, ארבעת המופלאים, ת'אנדרבולטס והאקס-מן מתאחדים מול דוקטור דום." } },
@@ -763,13 +812,14 @@
             deletedMoviesBin = data.trash || [];
             addedTitles = data.added || [];
             hiddenByAdmin = data.hidden || [];
+            myRatings = data.ratings || {};
             addNewTitles();
             fixThunderbolts();
             migrateLists();
         }
 
         function collectData() {
-            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles, hidden: hiddenByAdmin };
+            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles, hidden: hiddenByAdmin, ratings: myRatings };
         }
 
         function loadSavedData() {
@@ -1049,6 +1099,7 @@
             document.getElementById('modalCategory').innerHTML = '<i class="fas fa-film text-marvel-red"></i> <span>' + catLabel + '</span>';
 
             updateModalWatchedButtonState();
+            showRating(movie);
 
             var editBtn = document.getElementById('editPosterBtn');
             var deleteBtn = document.getElementById('deleteMovieBtn');
@@ -2301,8 +2352,9 @@
             var filtered = moviesData.filter(function(m) {
                 // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
                 if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
+                if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
                 var inView = openList ? listHas(openList, m) : m.cat === currentCategory;
-                if (currentCategory !== 'all' && currentCategory !== 'upcoming' && !inView) {
+                if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
                     return false;
                 }
                 if (showOnlyWatched && watchedMovies.indexOf(m.id) === -1) {
@@ -2327,7 +2379,17 @@
                 if (emptyState) emptyState.classList.add('hidden');
             }
 
-            filtered.forEach(function(movie) { grid.appendChild(buildMovieCard(movie, isCustomCat)); });
+            filtered.forEach(function(movie) {
+                var card = buildMovieCard(movie, isCustomCat);
+                if (currentCategory === 'ratings') {
+                    var badge = document.createElement('div');
+                    badge.className = 'rating-badge';
+                    badge.textContent = '⭐ ' + ratingOf(movie) + ' / 10';
+                    badge.style.cssText = 'text-align:center;padding:10px;background:#f59e0b;color:#0b0f19;font-weight:900;font-size:20px;direction:ltr';
+                    card.appendChild(badge);
+                }
+                grid.appendChild(card);
+            });
         }
 
         function buildMovieCard(movie, isCustomCat) {
@@ -2703,6 +2765,8 @@
         window.closeModal = closeModal;
         window.toggleWatched = toggleWatched;
         window.toggleModalWatched = toggleModalWatched;
+        window.saveRating = saveRating;
+        window.removeRating = removeRating;
 
         window.deleteMovieById = deleteMovieById;
         window.deleteCurrentMovieFromModal = deleteCurrentMovieFromModal;
