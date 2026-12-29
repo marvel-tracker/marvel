@@ -1102,7 +1102,10 @@
             lengthBox.textContent = length ? '⏱ ' + (movie.cat === 'series' ? '' : 'אורך הסרט: ') + length : '';
             lengthBox.style.display = length ? '' : 'none';
             document.getElementById('modalWatchedBtn').style.display = isUpcoming(movie) ? 'none' : '';
-            document.getElementById('modalNumber').textContent = '#' + movie.id + ' ברשימה';
+            var place = numberInList(movie, currentCategory);
+            var numberBox = document.getElementById('modalNumber');
+            numberBox.textContent = place === null ? '' : '#' + place + ' ברשימה';
+            numberBox.style.display = place === null ? 'none' : '';
             document.getElementById('modalTitle').textContent = movie.title;
             document.getElementById('modalPlot').textContent = movie.plot || 'אין תקציר עלילה זמין.';
             
@@ -1856,6 +1859,12 @@
                 status.textContent = '🚫 בבאן ' + banEndText(ban.until);
                 status.style.cssText = 'color:#f87171;font-size:16px;font-weight:800';
                 box.appendChild(status);
+                if (ban.reason) {
+                    var why = document.createElement('div');
+                    why.textContent = 'סיבה: ' + ban.reason;
+                    why.style.cssText = 'color:#fca5a5;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px';
+                    box.appendChild(why);
+                }
                 box.appendChild(button('הסרת באן', '#15803d', function() { run(window.unbanUser(u.uid), 'הבאן הוסר'); }));
                 return box;
             }
@@ -1878,15 +1887,21 @@
                 unit.appendChild(option);
             });
             unit.value = '86400000';
+            var reason = document.createElement('textarea');
+            reason.rows = 2;
+            reason.maxLength = 300;
+            reason.placeholder = 'סיבת הבאן (המשתמש יראה אותה)';
+            reason.style.cssText = field + 'width:100%;margin-top:8px';
+            panel.appendChild(reason);
             line.appendChild(amount);
             line.appendChild(unit);
             panel.appendChild(line);
             panel.appendChild(button('באן לזמן הזה', '#b91c1c', function() {
                 var count = Number(amount.value);
                 if (!(count > 0)) { showToast('כתבו מספר גדול מ-0', 'fas fa-pen text-amber-400'); return; }
-                run(window.banUser(u.uid, u.email, Math.round(Date.now() + count * Number(unit.value))), 'הבאן ניתן');
+                run(window.banUser(u.uid, u.email, Math.round(Date.now() + count * Number(unit.value)), reason.value.trim()), 'הבאן ניתן');
             }));
-            panel.appendChild(button('באן לצמיתות', '#450a0a', function() { run(window.banUser(u.uid, u.email, 0), 'הבאן ניתן'); }));
+            panel.appendChild(button('באן לצמיתות', '#450a0a', function() { run(window.banUser(u.uid, u.email, 0, reason.value.trim()), 'הבאן ניתן'); }));
             box.appendChild(button('🚫 באן', '#7f1d1d', function() { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; }));
             box.appendChild(panel);
             return box;
@@ -2361,6 +2376,30 @@
             });
         }
 
+        // האם הסרט שייך לרשימה (בלי קשר לחיפוש או לסינון "נצפו")
+        function inList(m, key) {
+            // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
+            if (isUpcoming(m) !== (key === 'upcoming')) return false;
+            if (key === 'all' || key === 'upcoming') return true;
+            if (key === 'ratings') return ratingOf(m) !== null;
+            // סרטי מארוול של אולפנים אחרים, שאינם ב-MCU
+            if (key === 'mcu' && /ונום|venom|מורביוס|morbius|מאדאם ווב|madame web|קרייבן|kraven|בלייד|blade|גוסט ריידר|ghost rider|אלקטרה|elektra/i.test(m.title)) return false;
+            var list = findList(key);
+            if (list) return listHas(list, m);
+            return m.cat === key ||
+                (key === 'mcu' && ["לוקי — עונה 1", "לוקי — עונה 2", "וונדה-ויז'ן", "פלקון וחייל החורף", "ויז'ן קווסט", 'דדפול & וולברין'].indexOf(m.title) !== -1) || // מופיעים גם ב-MCU
+                (key === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
+        }
+
+        // המספר של הסרט בתוך הרשימה. לסרט עתידי אין מספר עד שיוצא
+        function numberInList(movie, key) {
+            if (isUpcoming(movie)) return null;
+            var members = moviesData.filter(function(m) { return inList(m, key); });
+            var at = members.indexOf(movie);
+            if (at === -1) at = moviesData.filter(function(m) { return inList(m, 'all'); }).indexOf(movie);
+            return at + 1;
+        }
+
         function renderMovies() {
             var grid = document.getElementById('moviesGrid');
             var emptyState = document.getElementById('emptyState');
@@ -2384,20 +2423,8 @@
                 if (customActionBar) customActionBar.classList.add('hidden');
             }
 
-            // סרטי מארוול של אולפנים אחרים, שאינם ב-MCU
-            var outsideMcu = /ונום|venom|מורביוס|morbius|מאדאם ווב|madame web|קרייבן|kraven|בלייד|blade|גוסט ריידר|ghost rider|אלקטרה|elektra/i;
-
             var filtered = moviesData.filter(function(m) {
-                if (currentCategory === 'mcu' && outsideMcu.test(m.title)) return false;
-                // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
-                if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
-                if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
-                var inView = openList ? listHas(openList, m) : m.cat === currentCategory ||
-                    (currentCategory === 'mcu' && ["לוקי — עונה 1", "לוקי — עונה 2", "וונדה-ויז'ן", "פלקון וחייל החורף", "ויז'ן קווסט", 'דדפול & וולברין'].indexOf(m.title) !== -1) || // מופיעים גם ב-MCU
-                    (currentCategory === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
-                if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
-                    return false;
-                }
+                if (!inList(m, currentCategory)) return false;
                 if (showOnlyWatched && watchedMovies.indexOf(m.id) === -1) {
                     return false;
                 }
@@ -2447,9 +2474,9 @@
                         <img src="${movie.poster}" alt="${movie.title}" class="w-full h-full object-contain" onerror="window.handleImgError(this)">
                         
                         <div class="absolute top-2 right-2 flex flex-col gap-1 items-end">
-                            <span class="bg-slate-950/80 backdrop-blur-md text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-700/60 shadow">
-                                #${movie.id}
-                            </span>
+                            ${isUpcoming(movie) ? '' : `<span class="list-number bg-slate-950/80 backdrop-blur-md text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-700/60 shadow">
+                                #${numberInList(movie, currentCategory)}
+                            </span>`}
                         </div>
 
                         <div class="absolute top-2 left-2 flex items-center gap-1">
@@ -3252,7 +3279,7 @@
         // ===== באנים =====
         window.myUid = () => (activeUser ? activeUser.uid : null);
         window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
-        window.banUser = (uid, email, until) => setDoc(doc(db, 'bans', uid), { email, until, created: Date.now() });
+        window.banUser = (uid, email, until, reason) => setDoc(doc(db, 'bans', uid), { email, until, reason: reason || '', created: Date.now() });
         window.unbanUser = (uid) => deleteDoc(doc(db, 'bans', uid));
         let stopBan = null, banTimer = null, wasBanned = false;
         function stopBanWatch() {
@@ -3269,10 +3296,11 @@
             screen.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;padding:20px;overflow-y:auto;background:#0b0f19;color:#fff';
             screen.innerHTML = '<div style="margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:20px;padding:30px 22px">' +
                 '<div style="font-size:60px">🚫</div><h1 style="font-size:28px;font-weight:900;margin:8px 0">אתה בבאן</h1>' +
-                '<p id="banEnd" style="font-size:17px;font-weight:700"></p><p id="banLeft" style="color:#fbbf24;font-size:17px;font-weight:800;margin-top:8px"></p>' +
+                '<p id="banReason" style="font-size:17px;font-weight:700;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere;color:#fca5a5"></p><p id="banEnd" style="font-size:17px;font-weight:700"></p><p id="banLeft" style="color:#fbbf24;font-size:17px;font-weight:800;margin-top:8px"></p>' +
                 '<button type="button" id="banSignOut" style="width:100%;margin-top:20px;padding:12px;border-radius:10px;background:#262629;border:1px solid #414146;color:#fff;font-weight:800">התנתקות</button></div>';
             document.body.appendChild(screen);
             screen.querySelector('#banSignOut').onclick = () => signOut(auth);
+            screen.querySelector('#banReason').textContent = ban.reason ? 'סיבה: ' + ban.reason : '';
             screen.querySelector('#banEnd').textContent = ban.until === 0 ? 'הבאן הוא לצמיתות' : 'הבאן נגמר בתאריך: ' + new Date(ban.until).toLocaleString('he-IL');
         }
         function applyBan(ban) {
