@@ -945,11 +945,18 @@
             "ספיידרמן: מעבר לממדי העכביש": "Spider-Man: Beyond the Spider-Verse",
             // לסרטים האלה עוד אין כרזה רשמית, לכן מוצגת תמונת הדמות מהקומיקס
             "אקס־מן (MCU)": "X-Men",
-            "הפנתר השחור 3": "Black Panther (character)",
-            "נובה": "Richard Rider",
-            "שאנג-צ׳י 2": "Shang-Chi"
+            "נובה": "Richard Rider"
         };
-        var COMIC_POSTER_TITLES = ["אקס־מן (MCU)", "הפנתר השחור 3", "נובה", "שאנג-צ׳י 2"];
+        var COMIC_POSTER_TITLES = ["אקס־מן (MCU)", "נובה"];
+        // תמונות שמנהל האתר העלה
+        var UPLOADED_POSTERS = { "הפנתר השחור 3": "images/black-panther-3.jpg", "שאנג-צ׳י 2": "images/shang-chi-2.jpg" };
+        var NOT_ORIGINAL_TEXT = '* התמונה אינה התמונה המקורית של הסרט';
+        // מחליף כרזה זמנית או אוטומטית; קישור שהוזן ידנית נשאר
+        function useUploadedPoster(m) {
+            var file = UPLOADED_POSTERS[m.title];
+            if (file && m.poster !== file && (!m.poster || m.poster.indexOf('data:image/svg') === 0 || m.poster.indexOf('placehold.co') !== -1 || m.poster === m.autoPoster)) m.poster = m.autoPoster = file;
+        }
+        function isNotOriginalPoster(m) { return COMIC_POSTER_TITLES.indexOf(m.title) !== -1 && needsPoster(m); }
 
         // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
         function needsPoster(m) {
@@ -1124,6 +1131,7 @@
             var modalContainer = document.getElementById('modalContainer');
             
             document.getElementById('modalYear').textContent = isUpcoming(movie) ? (movie.releaseDate ? 'יוצא ב-' + formatDate(movie.releaseDate) : NO_DATE_TEXT) : movie.year;
+            if (isNotOriginalPoster(movie)) document.getElementById('modalYear').textContent += ' · ' + NOT_ORIGINAL_TEXT;
             var length = durationText(movie);
             var lengthBox = document.getElementById('modalDuration');
             lengthBox.textContent = length ? '⏱ ' + (movie.cat === 'series' ? '' : 'אורך הסרט: ') + length : '';
@@ -2553,6 +2561,7 @@
             var currentCustomTitleEl = document.getElementById('currentCustomCatTitle');
             if (!grid) return;
             fixNonMcu();
+            moviesData.forEach(useUploadedPoster);
             updateProgress();
 
             var searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
@@ -2659,6 +2668,7 @@
                             <span class="text-[10px] font-semibold text-marvel-red block uppercase tracking-wider">${catLabel}${isUpcoming(movie) ? (movie.releaseDate ? ' • ' + formatDate(movie.releaseDate) : '') : ' • ' + movie.year}</span>
                             ${durationText(movie) ? '<span class="duration text-[11px] text-slate-400 block mt-0.5">⏱ ' + durationText(movie).replace(/</g, '&lt;') + '</span>' : ''}
                             ${!isUpcoming(movie) ? '' : movie.releaseDate ? '<div class="countdown" data-id="' + movie.id + '">' + countdownHtml(msLeft(movie)) + '</div>' : '<div class="no-date text-xs font-bold text-amber-400 py-2">' + NO_DATE_TEXT + '</div>'}
+                            ${isNotOriginalPoster(movie) ? '<div class="not-original text-[10px] text-slate-400 mt-1">' + NOT_ORIGINAL_TEXT + '</div>' : ''}
                             <h3 class="text-xs sm:text-sm font-bold font-heading text-white line-clamp-1 mt-0.5" title="${movie.title}">${movie.title}</h3>
                         </div>
                     </div>
