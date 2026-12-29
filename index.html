@@ -143,9 +143,6 @@
             <h1 class="text-3xl sm:text-5xl font-black font-heading tracking-tight text-white">
                 היקום הקולנועי של מארוול
             </h1>
-            <p class="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-                רשימת כל הסרטים, הסדרות והאקס-מן עם הפוסטרים הרשמיים! לחץ על כל סרט כדי לקרוא את העלילה ולעקוב אחר התקדמות הצפייה שלך.
-            </p>
             
             <div class="max-w-xl mx-auto pt-3">
                 <div class="flex justify-between items-center text-sm sm:text-base text-slate-300 mb-2 font-semibold">
@@ -166,6 +163,7 @@
             <button onclick="window.filterCategory('xmen', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">אקס-מן</button>
             <button onclick="window.filterCategory('deadpool', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">דדפול</button>
             <button onclick="window.filterCategory('fantastic', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">ארבעת המופלאים</button>
+            <button onclick="window.filterCategory('spiderman', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">ספיידרמן</button>
             <button onclick="window.filterCategory('series', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סדרות</button>
             <button onclick="window.filterCategory('upcoming', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סרטים עתידיים</button>
             <button onclick="window.filterCategory('ratings', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">⭐ הדירוגים שלי</button>
@@ -771,7 +769,15 @@
             { after: "ארבעת המופלאים: צעדים ראשונים", movie: { title: "ספיידרמן: יום חדש", year: 2026, cat: "mcu", poster: "", plot: "כמה שנים אחרי שהעולם שכח אותו, פיטר פארקר חי לבדו ומקדיש את עצמו להגנה על ניו יורק, עד שאיום חדש ושינוי בכוחותיו מאלצים אותו להתמודד." } },
             { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים", year: 2005, cat: "fantastic", poster: "", plot: "ארבעה אסטרונאוטים ויריבם נחשפים לקרינה קוסמית ומקבלים כוחות על." } },
             { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים: עלייתו של הגולש הכסוף", year: 2007, cat: "fantastic", poster: "", plot: "הגולש הכסוף מגיע לכדור הארץ ומבשר על בואו של גלקטוס." } },
-            { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים (2015)", year: 2015, cat: "fantastic", poster: "", plot: "ארבעה צעירים נשלחים ליקום חלופי וחוזרים עם יכולות חדשות ומסוכנות." } }
+            { before: "דדפול & וולברין", movie: { title: "ארבעת המופלאים (2015)", year: 2015, cat: "fantastic", poster: "", plot: "ארבעה צעירים נשלחים ליקום חלופי וחוזרים עם יכולות חדשות ומסוכנות." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן", year: 2002, cat: "spiderman", poster: "", plot: "פיטר פארקר ננשך על ידי עכביש מהונדס, מקבל כוחות על ומתמודד עם הגובלין הירוק." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן 2", year: 2004, cat: "spiderman", poster: "", plot: "פיטר מתקשה לאזן בין חייו לבין היותו ספיידרמן, ומתמודד עם דוקטור אוקטופוס." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן 3", year: 2007, cat: "spiderman", poster: "", plot: "חליפה שחורה מגלה את הצד האפל של פיטר, בזמן שאיש החול וונום מאיימים עליו." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן המופלא", year: 2012, cat: "spiderman", poster: "", plot: "פיטר פארקר מחפש את האמת על הוריו ומתמודד עם הלטאה." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן המופלא 2", year: 2014, cat: "spiderman", poster: "", plot: "פיטר מתמודד עם אלקטרו ועם סודות העבר של חברת אוסקורפ." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן: ממד העכביש", year: 2018, cat: "spiderman", poster: "", plot: "מיילס מוראלס הופך לספיידרמן ופוגש גיבורי עכביש מממדים אחרים." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן: ברחבי ממדי העכביש", year: 2023, cat: "spiderman", poster: "", plot: "מיילס יוצא למסע בין ממדים ומתעמת עם אגודת אנשי העכביש." } },
+            { before: "דדפול & וולברין", movie: { title: "ספיידרמן: מעבר לממדי העכביש", year: 2027, cat: "spiderman", releaseDate: "2027-06-18", poster: "", plot: "סיום הסיפור של מיילס מוראלס ברחבי הממדים." } }
         ];
 
         function addNewTitles() {
@@ -920,7 +926,15 @@
             "ספיידרמן: יום חדש": "Spider-Man: Brand New Day",
             "ארבעת המופלאים": "Fantastic Four (2005 film)",
             "ארבעת המופלאים: עלייתו של הגולש הכסוף": "Fantastic Four: Rise of the Silver Surfer",
-            "ארבעת המופלאים (2015)": "Fantastic Four (2015 film)"
+            "ארבעת המופלאים (2015)": "Fantastic Four (2015 film)",
+            "ספיידרמן": "Spider-Man (2002 film)",
+            "ספיידרמן 2": "Spider-Man 2",
+            "ספיידרמן 3": "Spider-Man 3",
+            "ספיידרמן המופלא": "The Amazing Spider-Man (film)",
+            "ספיידרמן המופלא 2": "The Amazing Spider-Man 2",
+            "ספיידרמן: ממד העכביש": "Spider-Man: Into the Spider-Verse",
+            "ספיידרמן: ברחבי ממדי העכביש": "Spider-Man: Across the Spider-Verse",
+            "ספיידרמן: מעבר לממדי העכביש": "Spider-Man: Beyond the Spider-Verse"
         };
 
         // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
@@ -1597,7 +1611,24 @@
             });
         }
 
-        var BUILTIN_CATS = [['mcu', 'היקום הראשי (MCU)'], ['xmen', 'אקס-מן'], ['deadpool', 'דדפול'], ['fantastic', 'ארבעת המופלאים'], ['series', 'סדרה']];
+        var BUILTIN_CATS = [['mcu', 'היקום הראשי (MCU)'], ['xmen', 'אקס-מן'], ['deadpool', 'דדפול'], ['fantastic', 'ארבעת המופלאים'], ['spiderman', 'ספיידרמן'], ['series', 'סדרה']];
+
+        // רשימת ספיידרמן מחולקת לכותרות, לפי השחקן
+        var SPIDEY_GROUPS = [
+            ['ספיידרמן (טום הולנד)', ['ספיידרמן: השיבה הביתה', 'ספיידרמן: רחוק מהבית', 'ספיידרמן: אין דרך הביתה', 'ספיידרמן: יום חדש']],
+            ['ספיידרמן (טובי מגווייר)', ['ספיידרמן', 'ספיידרמן 2', 'ספיידרמן 3']],
+            ['ספיידרמן (אנדרו גרפילד)', ['ספיידרמן המופלא', 'ספיידרמן המופלא 2']],
+            ['ספיידרמן (מיילס מוראלס) — מצוירים', ['ספיידרמן: ממד העכביש', 'ספיידרמן: ברחבי ממדי העכביש', 'ספיידרמן: מעבר לממדי העכביש']]
+        ];
+
+        // מקום הסרט ברשימה: קודם לפי הקבוצה ואז לפי הסדר בתוכה. סרטים שהוספו ידנית בסוף
+        function spideyRank(movie) {
+            for (var g = 0; g < SPIDEY_GROUPS.length; g++) {
+                var at = SPIDEY_GROUPS[g][1].indexOf(movie.title);
+                if (at !== -1) return g * 1000 + at;
+            }
+            return SPIDEY_GROUPS.length * 1000;
+        }
 
         // תיבות סימון: קטגוריות קבועות ורשימות שמותר לערוך
         function renderCatChoices(boxId, checked, skipKey) {
@@ -1639,13 +1670,14 @@
             if (key === 'mcu' && /ונום|venom|מורביוס|morbius|מאדאם ווב|madame web|קרייבן|kraven|בלייד|blade|גוסט ריידר|ghost rider|אלקטרה|elektra/i.test(m.title)) return false;
             return m.cat === key ||
                 (key === 'mcu' && ["לוקי — עונה 1", "לוקי — עונה 2", "וונדה-ויז'ן", "פלקון וחייל החורף", "ויז'ן קווסט", 'דדפול & וולברין'].indexOf(m.title) !== -1) || // מופיעים גם ב-MCU
-                (key === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
+                (key === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0) ||
+                (key === 'spiderman' && spideyRank(m) < SPIDEY_GROUPS.length * 1000);
         }
 
         function catLabelOf(movie) {
             var list = findList(movie.cat);
             if (list) return list.name;
-            var short = { mcu: 'MCU', xmen: 'אקס-מן', deadpool: 'דדפול', fantastic: 'ארבעת המופלאים', series: 'סדרה' };
+            var short = { mcu: 'MCU', xmen: 'אקס-מן', deadpool: 'דדפול', fantastic: 'ארבעת המופלאים', spiderman: 'ספיידרמן', series: 'סדרה' };
             if (Array.isArray(movie.cats)) return movie.cats.map(function(c) { return short[c]; }).join(' · ') || 'כללי';
             return short[movie.cat] || 'MCU';
         }
@@ -1786,6 +1818,13 @@
             "ארבעת המופלאים": "106 דקות",
             "ארבעת המופלאים: עלייתו של הגולש הכסוף": "92 דקות",
             "ארבעת המופלאים (2015)": "100 דקות",
+            "ספיידרמן": "121 דקות",
+            "ספיידרמן 2": "127 דקות",
+            "ספיידרמן 3": "139 דקות",
+            "ספיידרמן המופלא": "136 דקות",
+            "ספיידרמן המופלא 2": "142 דקות",
+            "ספיידרמן: ממד העכביש": "117 דקות",
+            "ספיידרמן: ברחבי ממדי העכביש": "140 דקות",
             "הנוקמים: דומסדיי": "151 דקות",
             "אקס־מן: ההתחלה": "132 דקות",
             "אקס־מן: העתיד שהיה": "132 דקות",
@@ -1856,7 +1895,8 @@
             [[u.name || 'ללא שם', 'font-size:26px;font-weight:900'],
              [u.email, 'direction:ltr;font-size:16px;color:#cbd5e1;overflow-wrap:anywhere;margin:6px 0 14px'],
              ['כניסה אחרונה: ' + new Date(u.lastSeen).toLocaleString('he-IL'), 'font-size:16px;font-weight:700'],
-             ['מספר כניסות: ' + (u.logins || [u.lastSeen]).length, 'font-size:16px;font-weight:700;margin-bottom:16px']].forEach(function(part) {
+             ['מספר כניסות: ' + (u.logins || [u.lastSeen]).length, 'font-size:16px;font-weight:700'],
+             ['⏱ סך הזמן באתר: ' + window.durationLabel(u.seconds), 'font-size:16px;font-weight:700;color:#fbbf24;margin-bottom:16px']].forEach(function(part) {
                 var line = document.createElement('div');
                 line.textContent = part[0];
                 line.style.cssText = part[1];
@@ -2351,7 +2391,7 @@
             var key = currentCategory === 'upcoming' ? 'all' : currentCategory;
             var released = moviesData.filter(function(m) { return inList(m, key); });
             var list = findList(key);
-            var names = { all: 'הכל', mcu: 'MCU', xmen: 'אקס-מן', deadpool: 'דדפול', series: 'סדרות', fantastic: 'ארבעת המופלאים', ratings: 'הדירוגים שלי' };
+            var names = { all: 'הכל', mcu: 'MCU', xmen: 'אקס-מן', deadpool: 'דדפול', series: 'סדרות', fantastic: 'ארבעת המופלאים', spiderman: 'ספיידרמן', ratings: 'הדירוגים שלי' };
             var listName = document.getElementById('progressList');
             if (listName) listName.textContent = list ? list.name : (names[key] || 'הכל');
             var totalCount = released.length;
@@ -2441,6 +2481,7 @@
         function numberInList(movie, key) {
             if (isUpcoming(movie)) return null;
             var members = moviesData.filter(function(m) { return inList(m, key); });
+            if (key === 'spiderman') members.sort(function(a, b) { return spideyRank(a) - spideyRank(b); });
             var at = members.indexOf(movie);
             if (at === -1) at = moviesData.filter(function(m) { return inList(m, 'all'); }).indexOf(movie);
             return at + 1;
@@ -2485,6 +2526,10 @@
                 filtered.sort(function(a, b) { return a.releaseDate.localeCompare(b.releaseDate); });
             }
 
+            if (currentCategory === 'spiderman') {
+                filtered.sort(function(a, b) { return spideyRank(a) - spideyRank(b); });
+            }
+
             grid.innerHTML = '';
 
             if (filtered.length === 0) {
@@ -2494,7 +2539,19 @@
                 if (emptyState) emptyState.classList.add('hidden');
             }
 
+            var lastGroup = -1;
             filtered.forEach(function(movie) {
+                if (currentCategory === 'spiderman') {
+                    var group = Math.floor(spideyRank(movie) / 1000);
+                    if (group !== lastGroup) {
+                        lastGroup = group;
+                        var heading = document.createElement('h2');
+                        heading.className = 'group-heading';
+                        heading.textContent = SPIDEY_GROUPS[group] ? SPIDEY_GROUPS[group][0] : 'עוד ספיידרמן';
+                        heading.style.cssText = 'grid-column:1/-1;font-size:clamp(20px,3vw,28px);font-weight:900;color:#fff;border-bottom:3px solid #e62429;padding:14px 0 8px';
+                        grid.appendChild(heading);
+                    }
+                }
                 var card = buildMovieCard(movie, isCustomCat);
                 if (currentCategory === 'ratings') {
                     var badge = document.createElement('div');
@@ -2996,6 +3053,7 @@
             <div id="accountAvatarPreview" class="profile-avatar-preview"><i class="fas fa-user" aria-hidden="true"></i></div>
             <p style="color:#bdbdc2;margin-bottom:6px">תמונת הפרופיל שלך</p>
             <p id="accountProfileEmail" class="profile-email"></p>
+            <p id="profileTime" style="color:#fbbf24;font-weight:800;font-size:16px;margin:-8px 0 14px"></p>
             <input id="profileName" type="text" maxlength="40" placeholder="השם שלך" style="width:100%;box-sizing:border-box;padding:11px;border-radius:9px;border:1px solid #414146;background:#0b0f19;color:#fff;text-align:center">
             <button id="profileNameSave" type="button" class="profile-action">שמירת השם</button>
             <input id="accountAvatarFile" type="file" accept="image/*">
@@ -3019,7 +3077,7 @@
         })();
     </script>
     <script type="module">
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion, deleteDoc } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion, deleteDoc, increment } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
         import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
@@ -3341,6 +3399,33 @@
         }
         document.getElementById('accountCreate').addEventListener('click', () => { newAccountName = document.getElementById('accountName').value.trim(); });
         window.loadUsers = async () => (await getDocs(collection(db, 'profiles'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
+        // ===== זמן כולל באתר =====
+        // נספר רק כשהאתר פתוח על המסך, ונשמר ב-Firebase פעם בדקה ובכל יציאה מהמסך
+        let timeSince = null, storedSeconds = 0;
+        function flushTime() {
+            if (!activeUser || timeSince === null) return;
+            const seconds = Math.round((Date.now() - timeSince) / 1000);
+            timeSince = document.hidden ? null : Date.now();
+            if (seconds < 1 || seconds > 150 || document.getElementById('banScreen')) return; // פער גדול = המחשב ישן
+            storedSeconds += seconds;
+            setDoc(doc(db, 'profiles', activeUser.uid), { email: activeUser.email, seconds: increment(seconds) }, { merge: true })
+                .catch((error) => console.error(error));
+        }
+        setInterval(flushTime, 60000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) flushTime(); else if (activeUser) timeSince = Date.now();
+        });
+        window.addEventListener('pagehide', flushTime);
+        window.durationLabel = (seconds) => {
+            const minutes = Math.floor((seconds || 0) / 60);
+            const hours = Math.floor(minutes / 60);
+            return (hours ? hours + ' שעות ו-' : '') + (minutes % 60) + ' דקות';
+        };
+        function showProfileTime() {
+            const running = timeSince === null ? 0 : Math.min(150, (Date.now() - timeSince) / 1000);
+            document.getElementById('profileTime').textContent = '⏱ סך הזמן באתר: ' + window.durationLabel(storedSeconds + running);
+        }
+        document.getElementById('accountProfileToggle').addEventListener('click', showProfileTime);
         // ===== באנים =====
         window.myUid = () => (activeUser ? activeUser.uid : null);
         window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
@@ -3429,6 +3514,7 @@
             try {
                 const before = await getDoc(profileDoc(user.uid));
                 const old = before.exists() ? before.data() : {};
+                if (activeUser && activeUser.uid === user.uid) storedSeconds = old.seconds || 0;
                 if (activeUser && activeUser.uid === user.uid) showWelcome(name || old.name || '', !old.lastSeen && !old.logins);
                 await saveProfile(user, name);
                 // היסטוריית כניסות נשמרת ב-Firebase. רענון תוך דקה לא נספר שוב
@@ -3476,6 +3562,8 @@
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
+            storedSeconds = 0;
+            timeSince = user && !document.hidden ? Date.now() : null;
             clearTimeout(saveTimer);
             window.onDataChanged = null;
             cloudReady = false;
