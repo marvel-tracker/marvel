@@ -1,0 +1,2628 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>סדר צפייה - היקום הקולנועי של מארוול</title>
+    <script>
+        // CRITICAL: Define handleImgError at the very top of <head>
+        window.handleImgError = function(img) {
+            if (!img) return;
+            img.onerror = null;
+            var title = img.alt || "Marvel Movie";
+            var encodedTitle = encodeURIComponent(title);
+            img.src = "https://placehold.co/400x600/1e293b/e62429?text=" + encodedTitle;
+        };
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700;800&family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Assistant', 'sans-serif'],
+                        heading: ['Rubik', 'sans-serif'],
+                    },
+                    colors: {
+                        marvel: {
+                            red: '#E62429',
+                            darkRed: '#9F0000',
+                            gold: '#FFD700',
+                            darkBg: '#0F172A',
+                            cardBg: '#1E293B'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f3f4f6;
+            font-family: 'Assistant', sans-serif;
+        }
+        .hero-gradient {
+            background: linear-gradient(180deg, rgba(230, 36, 41, 0.25) 0%, rgba(11, 15, 25, 1) 100%);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #e62429;
+            border-radius: 4px;
+        }
+        .movie-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .movie-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 12px 25px -5px rgba(230, 36, 41, 0.4);
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+    <style>
+        .countdown { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; margin:6px 0 2px; direction:ltr; }
+        .cd-box { display:flex; flex-direction:column; align-items:center; padding:5px 0 4px; border-radius:8px; background:linear-gradient(180deg,#2a0d12,#141821); border:1px solid rgba(230,36,41,.55); box-shadow:0 2px 8px rgba(230,36,41,.25); }
+        .cd-box b { color:#fff; font-size:15px; line-height:1.1; font-weight:800; font-variant-numeric:tabular-nums; }
+        .cd-box small { color:#fbbf24; font-size:9px; line-height:1.2; font-weight:700; }
+    </style>
+    <style>
+        /* הפוסטר מוצג במלואו, בלי חיתוך */
+        img[onerror*="handleImgError"] { object-fit:contain !important; }
+    </style>
+    <style>
+        /* חלון גבוה מהמסך מתחיל מלמעלה ואפשר לגלול בו עד הסוף */
+        div[id$="Modal"].fixed { align-items:flex-start !important; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+        div[id$="Modal"].fixed > * { margin-top:auto !important; margin-bottom:auto !important; flex-shrink:0; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between custom-scrollbar">
+
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-800 shadow-xl">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-4 space-x-reverse cursor-pointer" onclick="window.resetToHome()">
+                <div class="bg-marvel-red text-white font-heading font-black text-2xl md:text-3xl tracking-tighter px-3 py-1 rounded shadow-md border border-red-500">
+                    MARVEL
+                </div>
+                <span class="text-lg md:text-xl font-bold font-heading text-slate-200 hidden sm:inline">מדריך הצפייה המלא</span>
+                <div id="accountUserBar" title="הפרופיל שלי">
+                    <button id="accountProfileToggle" type="button" aria-label="הפרופיל שלי" title="הפרופיל שלי" aria-expanded="false" aria-controls="accountProfileModal"><span class="profile-icon" aria-hidden="true"><i class="fas fa-user"></i></span></button>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="relative w-32 sm:w-64">
+                    <input type="text" id="searchInput" oninput="window.handleSearch()" placeholder="חפש סרט או סדרה..." 
+                        class="w-full bg-slate-900 border border-slate-700 text-sm text-white rounded-full py-2 pr-9 pl-4 focus:outline-none focus:border-marvel-red focus:ring-1 focus:ring-marvel-red transition-all">
+                    <i class="fas fa-search absolute right-3 top-2.5 text-slate-400 text-sm"></i>
+                </div>
+                <button onclick="window.toggleWatchedFilter()" id="watchedFilterBtn" title="הצג מסומנים/שנצפו"
+                    class="bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:border-marvel-red px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5">
+                    <i class="fas fa-check-circle text-green-500"></i>
+                    <span class="hidden md:inline">נצפו</span>
+                </button>
+                <button onclick="window.openTrashBinModal()" id="trashBinBtn" title="סל מחזור (שחזור סרטים)"
+                    class="hidden bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5">
+                    <i class="fas fa-trash-arrow-up"></i>
+                    <span class="hidden md:inline">סל מחזור</span>
+                </button>
+                <button onclick="window.toggleAdminState()" id="adminLockBtn" title="קוד מנהל"
+                    class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5">
+                    <i id="adminLockIcon" class="fas fa-lock"></i>
+                    <span id="adminLockText" class="hidden md:inline">קוד מנהל</span>
+                </button>
+                <button id="viewToggle" type="button"></button>
+            </div>
+        </div>
+    </header>
+
+    <button id="addMovieFloatingBtn" onclick="window.openAddMovieModal()" title="הוסף סרט חדש"
+        class="hidden fixed bottom-6 left-6 z-40 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-2xl w-14 h-14 rounded-full shadow-2xl border-2 border-amber-300 flex items-center justify-center transition-all transform hover:scale-110 active:scale-95">
+        <i class="fas fa-plus"></i>
+    </button>
+
+    <section class="hero-gradient pt-8 pb-12 px-4 text-center border-b border-slate-800/50">
+        <div class="max-w-4xl mx-auto space-y-4">
+            <span class="bg-marvel-red/20 text-marvel-red border border-marvel-red/40 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider">
+                סדר צפייה כרונולוגי / מומלץ
+            </span>
+            <h1 class="text-3xl sm:text-5xl font-black font-heading tracking-tight text-white">
+                היקום הקולנועי של מארוול
+            </h1>
+            <p class="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+                רשימת כל הסרטים, הסדרות והאקס-מן עם הפוסטרים הרשמיים! לחץ על כל סרט כדי לקרוא את העלילה ולעקוב אחר התקדמות הצפייה שלך.
+            </p>
+            
+            <div class="max-w-xl mx-auto pt-3">
+                <div class="flex justify-between items-center text-sm sm:text-base text-slate-300 mb-2 font-semibold">
+                    <span><i class="fas fa-chart-line text-marvel-red ml-1"></i> התקדמות צפייה</span>
+                    <span id="progressText" class="text-white font-black tabular-nums">0 / 43 (0%)</span>
+                </div>
+                <div class="w-full bg-slate-800 rounded-full h-5 sm:h-6 overflow-hidden border border-slate-600 shadow-inner shadow-black/50 p-0.5">
+                    <div id="progressBar" class="bg-gradient-to-r from-marvel-red via-red-500 to-amber-400 h-full rounded-full transition-all duration-700 shadow-[0_0_14px_rgba(230,36,41,0.45)]" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-grow w-full">
+        <div class="flex flex-wrap items-center justify-center gap-2 mb-8" id="categoryTabs">
+            <button onclick="window.filterCategory('all', event)" class="cat-btn bg-marvel-red text-white px-4 py-1.5 rounded-full text-sm font-medium transition">הכל</button>
+            <button onclick="window.filterCategory('mcu', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">היקום הראשי (MCU)</button>
+            <button onclick="window.filterCategory('xmen', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">אקס-מן</button>
+            <button onclick="window.filterCategory('deadpool', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">דדפול</button>
+            <button onclick="window.filterCategory('series', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סדרות</button>
+            <button onclick="window.filterCategory('upcoming', event)" class="cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition">סרטים עתידיים</button>
+            <div id="dynamicCatButtonsContainer" class="flex items-center gap-2 flex-wrap"></div>
+            <button id="addCategoryBtn" onclick="window.openAddCategoryModal()" title="הוסף רשימה/קטגוריה חדשה" 
+                class="hidden bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-full text-sm transition items-center gap-1.5 shadow-lg border border-amber-300">
+                <i class="fas fa-plus"></i>
+                <span>רשימה חדשה</span>
+            </button>
+            <button id="categorySettingsBtn" onclick="window.openCategorySettingsModal()" title="ניהול והגדרות רשימות"
+                class="hidden bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/40 px-3 py-1.5 rounded-full text-sm font-medium transition items-center gap-1.5 shadow-md">
+                <i class="fas fa-cog"></i>
+                <span>ניהול רשימות</span>
+            </button>
+        </div>
+
+        <!-- Custom category action bar when viewing a custom category -->
+        <div id="customCategoryActionBar" class="hidden mb-6 bg-slate-900/80 border border-amber-500/30 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center border border-amber-500/40">
+                    <i class="fas fa-folder-open text-lg"></i>
+                </div>
+                <div>
+                    <h3 id="currentCustomCatTitle" class="text-lg font-bold text-white font-heading">שם הרשימה</h3>
+                    <p class="text-xs text-slate-400">🔒 רשימה פרטית שלך, או רשימה של המנהל שמוצגת לכולם</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="window.openAddMovieToCustomCategoryModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm transition flex items-center gap-2 shadow-lg">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>הוסף סרטים לרשימה זו</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="moviesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-6">
+        </div>
+
+        <div id="emptyState" class="hidden text-center py-16 space-y-3">
+            <i class="fas fa-search-minus text-5xl text-slate-600"></i>
+            <h3 class="text-xl font-bold text-slate-300">לא נמצאו סרטים מתאימים</h3>
+            <p class="text-slate-500 text-sm">נסה לחפש שם אחר או לבטל מסננים</p>
+        </div>
+    </main>
+
+    <!-- Custom In-App Confirmation Modal -->
+    <div id="customConfirmModal" style="z-index:1000004" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-amber-500/30 bg-slate-900/95 rounded-2xl max-w-md w-full p-6 shadow-2xl relative text-center space-y-4">
+            <div class="w-12 h-12 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center mx-auto border border-amber-500/40">
+                <i class="fas fa-exclamation-triangle text-xl"></i>
+            </div>
+            <h3 id="customConfirmTitle" class="text-xl font-bold font-heading text-white">אישור פעולה</h3>
+            <p id="customConfirmMessage" class="text-slate-300 text-sm leading-relaxed"></p>
+            <div class="flex gap-2 pt-2">
+                <button id="customConfirmYesBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">
+                    אישור
+                </button>
+                <button id="customConfirmNoBtn" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                    ביטול
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="movieModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-slate-700 bg-slate-900/95 rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl relative my-8 transform transition-all duration-300 scale-95 opacity-0" id="modalContainer">
+            
+            <div class="absolute top-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+                <span id="modalYear" class="text-xs font-semibold text-slate-300 bg-slate-800/95 px-3 py-1.5 rounded-lg border border-slate-700/80 shadow-md pointer-events-auto">
+                    2011
+                </span>
+                <button onclick="window.closeModal()" class="bg-slate-800/90 hover:bg-marvel-red text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg border border-slate-600 pointer-events-auto">
+                    <i class="fas fa-times text-lg"></i>
+                </button>
+            </div>
+
+            <div class="md:flex">
+                <div class="md:w-5/12 relative bg-slate-950 flex items-center justify-center p-6 md:p-0">
+                    <img id="modalPoster" src="" alt="" class="w-full h-80 md:h-full object-contain rounded-xl md:rounded-none shadow-xl" onerror="window.handleImgError(this)">
+                </div>
+
+                <div class="p-6 pt-16 md:pt-6 md:w-7/12 flex flex-col justify-between space-y-4">
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <span id="modalNumber" class="text-xs font-bold bg-marvel-red/20 text-marvel-red border border-marvel-red/30 px-2.5 py-1 rounded-md">
+                                #1 ברשימה
+                            </span>
+                        </div>
+
+                        <h2 id="modalTitle" class="text-2xl sm:text-3xl font-black font-heading text-white leading-tight">
+                            שם הסרט
+                        </h2>
+
+                        <div class="flex items-center space-x-4 space-x-reverse text-xs text-slate-400">
+                            <span id="modalCategory" class="flex items-center gap-1">
+                                <i class="fas fa-film text-marvel-red"></i> <span>סרט</span>
+                            </span>
+                        </div>
+
+                        <div id="modalDuration" class="text-sm font-bold text-amber-400"></div>
+
+                        <hr class="border-slate-800">
+
+                        <div class="space-y-2">
+                            <h4 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                                <i class="fas fa-align-right text-marvel-red"></i> עלילת הסרט:
+                            </h4>
+                            <p id="modalPlot" class="text-slate-300 text-sm leading-relaxed max-h-48 overflow-y-auto custom-scrollbar pl-2">
+                                תיאור עלילת הסרט יופיע כאן...
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 border-t border-slate-800 flex flex-col gap-2">
+                        <button id="modalWatchedBtn" onclick="window.toggleModalWatched()" class="w-full py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 border transition">
+                            <i class="fas fa-check"></i>
+                            <span id="modalWatchedText">סמן כנצפה</span>
+                        </button>
+
+                        <button id="editPosterBtn" onclick="window.openEditMovieModalFromDetails()" class="hidden w-full py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border border-amber-500/50 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition">
+                            <i class="fas fa-edit"></i>
+                            <span>ערוך פרטי סרט זה (מנהל)</span>
+                        </button>
+
+                        <button id="deleteMovieBtn" onclick="window.deleteCurrentMovieFromModal()" class="hidden w-full py-2 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border border-red-500/50 bg-red-500/10 text-red-400 hover:bg-red-500/20 transition">
+                            <i class="fas fa-trash-alt"></i>
+                            <span id="deleteModalBtnText">מחק סרט זה (מנהל)</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="adminModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-slate-700 bg-slate-900/95 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+            <button onclick="window.closeAdminModal()" class="absolute top-4 left-4 text-slate-400 hover:text-white">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+            <div class="text-center space-y-4">
+                <div class="w-12 h-12 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center mx-auto border border-amber-500/40">
+                    <i class="fas fa-user-shield text-xl"></i>
+                </div>
+                <h3 class="text-xl font-bold font-heading text-white">כניסת מנהל</h3>
+                <p class="text-slate-400 text-xs">הכנס את הקוד הסודי לקבלת הרשאת עריכה וניהול</p>
+                
+                <div class="space-y-3 pt-2">
+                    <input type="password" id="adminCodeInput" placeholder="הכנס קוד סודי" 
+                        class="w-full bg-slate-950 border border-slate-700 text-center text-lg tracking-widest text-white rounded-xl py-2.5 focus:outline-none focus:border-amber-400">
+                    <div id="adminModalError" class="text-red-500 text-xs hidden">קוד שגוי! נסה שוב.</div>
+                    
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="window.submitAdminCode()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">
+                            אישור קוד
+                        </button>
+                        <button onclick="window.closeAdminModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                            ביטול
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="trashBinModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-amber-500/30 bg-slate-900/95 rounded-2xl max-w-xl w-full p-6 shadow-2xl relative my-8">
+            <button onclick="window.closeTrashBinModal()" class="absolute top-4 left-4 text-slate-400 hover:text-white">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+            <div class="space-y-4 text-right">
+                <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                    <div class="w-10 h-10 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center border border-amber-500/40">
+                        <i class="fas fa-trash-arrow-up text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold font-heading text-white">סל מחזור — שחזור סרטים שנמחקו</h3>
+                        <p class="text-slate-400 text-xs">כאן מוצגים סרטים שנמחקו. תוכל לשחזר אותם למערכת בכל עת</p>
+                    </div>
+                </div>
+
+                <div id="trashBinListContainer" class="space-y-3 max-h-80 overflow-y-auto custom-scrollbar pl-2">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <div id="emptyTrashBinMsg" class="hidden text-center py-8 text-slate-400 text-sm">
+                    <i class="fas fa-trash text-3xl mb-2 text-slate-600 block"></i>
+                    סל המחזור ריק. אין סרטים שנמחקו.
+                </div>
+
+                <div class="pt-2 flex justify-between items-center border-t border-slate-800">
+                    <button onclick="window.clearEntireTrashBin()" id="clearTrashBtn" class="bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/40 text-xs font-bold px-3 py-2 rounded-xl transition flex items-center gap-1.5">
+                        <i class="fas fa-dumpster"></i> סרן סל מחזור לצמיתות
+                    </button>
+                    <button onclick="window.closeTrashBinModal()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold px-5 py-2 rounded-xl transition text-sm">
+                        סגור
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="addMovieModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-amber-500/30 bg-slate-900/95 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative my-8">
+            <button onclick="window.closeAddMovieModal()" class="absolute top-4 left-4 text-slate-400 hover:text-white">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+            <div class="space-y-4">
+                <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                    <div class="w-10 h-10 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center border border-amber-500/40">
+                        <i id="addModalIcon" class="fas fa-plus text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 id="addModalHeaderTitle" class="text-xl font-bold font-heading text-white">הוספת סרט/סדרה חדשה</h3>
+                        <p id="addModalSubTitle" class="text-slate-400 text-xs">הכנס את פרטי הכותר והגדר את מיקומו ברשימה</p>
+                    </div>
+                </div>
+
+                <div class="space-y-3 text-right">
+                    <input type="hidden" id="editingMovieId" value="">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">שם הסרט / הסדרה *</label>
+                        <input type="text" id="addTitle" placeholder="לדוגמה: ארבעת המופלאים" 
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">שנת יציאה *</label>
+                            <input type="number" id="addYear" placeholder="2025" 
+                                class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">קטגוריה *</label>
+                            <select id="addCategory" class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                                <option value="mcu">היקום הראשי (MCU)</option>
+                                <option value="xmen">אקס-מן</option>
+                                <option value="deadpool">דדפול</option>
+                                <option value="series">סדרה</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">אורך הסרט, או עונות ופרקים</label>
+                        <input type="text" id="addDuration" placeholder="לדוגמה: 128 דקות / עונה 1 • 8 פרקים" class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">תאריך יציאה (לסרט שעוד לא יצא)</label>
+                        <input type="date" id="addReleaseDate" class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400" style="color-scheme:dark">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">מיקום בסדר הצפייה (מספר סידורי) *</label>
+                        <input type="number" id="addPosition" placeholder="1" min="1"
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                        <span id="addPosHint" class="text-[11px] text-slate-400 mt-1 block">הכנס מספר מ-1 עד ...</span>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">קישור לתמונת פוסטר (URL)</label>
+                        <input type="text" id="addPoster" placeholder="https://example.com/poster.jpg" dir="ltr"
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">עלילת הסרט / הסדרה</label>
+                        <textarea id="addPlot" rows="3" placeholder="תקציר העלילה..." 
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400 custom-scrollbar"></textarea>
+                    </div>
+
+                    <div id="addMovieError" class="text-red-400 text-xs hidden">נא למלא את כל שדות החובה!</div>
+
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="window.submitSaveMovie()" id="submitMovieBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">
+                            שמור סרט
+                        </button>
+                        <button onclick="window.closeAddMovieModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                            ביטול
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="addCategoryModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-amber-500/30 bg-slate-900/95 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+            <button onclick="window.closeAddCategoryModal()" class="absolute top-4 left-4 text-slate-400 hover:text-white">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+            <div class="space-y-4 text-right">
+                <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                    <div class="w-10 h-10 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center border border-amber-500/40">
+                        <i class="fas fa-folder-plus text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold font-heading text-white">יצירת רשימה / קטגוריה חדשה</h3>
+                        <p class="text-slate-400 text-xs">הגדר שם לרשימה החדשה שלך</p>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">שם הרשימה *</label>
+                        <input type="text" id="newCategoryNameInput" placeholder="לדוגמה: סרטי ספיידרמן בלבד" 
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+                    <div id="categoryModalError" class="text-red-400 text-xs hidden">נא להזין שם תקין לרשימה!</div>
+
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="window.submitCreateCategory()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">
+                            צור רשימה
+                        </button>
+                        <button onclick="window.closeAddCategoryModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                            ביטול
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="addMovieToCustomModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-amber-500/30 bg-slate-900/95 rounded-2xl max-w-xl w-full p-6 shadow-2xl relative my-8">
+            <button onclick="window.closeAddMovieToCustomCategoryModal()" class="absolute top-4 left-4 text-slate-400 hover:text-white">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+            <div class="space-y-4">
+                <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                    <div class="w-10 h-10 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center border border-amber-500/40">
+                        <i class="fas fa-layer-group text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 id="customModalMainTitle" class="text-xl font-bold font-heading text-white">הוספת סרטים לרשימה</h3>
+                        <p class="text-slate-400 text-xs">בחר האם ליצור סרט חדש לחלוטין או לבחור מספר סרטים ב"מכה"</p>
+                    </div>
+                </div>
+
+                <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+                    <button onclick="window.switchCustomAddTab('existing')" id="customTabExistingBtn" class="flex-1 py-2 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 transition">בחירת כמה סרטים בבת אחת</button>
+                    <button onclick="window.switchCustomAddTab('new')" id="customTabNewBtn" class="flex-1 py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition">צור סרט חדש לרשימה</button>
+                </div>
+
+                <!-- Mode 1: Multi-Select Existing Movies -->
+                <div id="customModeExistingDiv" class="space-y-3 text-right">
+                    <div class="flex justify-between items-center px-1">
+                        <label class="block text-xs font-semibold text-slate-300">לחץ על סרטים לבחירה/ביטול (ניתן לבחור כמה ברצף):</label>
+                        <span id="selectedCountBadge" class="text-xs bg-amber-500/20 text-amber-400 border border-amber-500/40 px-2 py-0.5 rounded-md font-bold">0 נבחרו</span>
+                    </div>
+
+                    <div id="custExistingGridContainer" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-64 overflow-y-auto p-1.5 border border-slate-800 rounded-xl bg-slate-950 custom-scrollbar">
+                    </div>
+
+                    <div id="custExistingError" class="text-red-400 text-xs hidden">נא לבחור לפחות סרט אחד!</div>
+
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="window.submitAssignExistingMovieToCustomCategory()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition shadow-lg flex items-center justify-center gap-2">
+                            <i class="fas fa-plus-circle"></i>
+                            <span>הוסף את הסרטים שנבחרו לרשימה</span>
+                        </button>
+                        <button onclick="window.closeAddMovieToCustomCategoryModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                            ביטול
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mode 2: Create New Movie -->
+                <div id="customModeNewDiv" class="hidden space-y-3 text-right">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">שם הסרט / הסדרה *</label>
+                        <input type="text" id="custNewTitle" placeholder="לדוגמה: ספיידרמן: המופלא" 
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">שנת יציאה *</label>
+                            <input type="number" id="custNewYear" placeholder="2012" 
+                                class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">מיקום בסדרה *</label>
+                            <input type="number" id="custNewPos" placeholder="1" min="1"
+                                class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">קישור לתמונת פוסטר (URL)</label>
+                        <input type="text" id="custNewPoster" placeholder="https://..." dir="ltr"
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">עלילת הסרט</label>
+                        <textarea id="custNewPlot" rows="2" placeholder="תקציר..." 
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400 custom-scrollbar"></textarea>
+                    </div>
+
+                    <div id="custNewError" class="text-red-400 text-xs hidden">נא למלא את שדות החובה!</div>
+
+                    <div class="flex gap-2 pt-2">
+                        <button onclick="window.submitAddNewMovieToCustomCategory()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">
+                            הוסף סרט חדש לרשימה
+                        </button>
+                        <button onclick="window.closeAddMovieToCustomCategoryModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                            ביטול
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="categorySettingsModal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel border border-amber-500/30 bg-slate-900/95 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
+            <button onclick="window.closeCategorySettingsModal()" class="absolute top-4 left-4 text-slate-400 hover:text-white">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+            <div class="space-y-4 text-right">
+                <div class="flex items-center gap-3 border-b border-slate-800 pb-3">
+                    <div class="w-10 h-10 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center border border-amber-500/40">
+                        <i class="fas fa-cog text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold font-heading text-white">ניהול והגדרות רשימות מותאמות</h3>
+                        <p class="text-slate-400 text-xs">ערוך את שמות הרשימות או מחק רשימות קיימות</p>
+                    </div>
+                </div>
+
+                <div id="categorySettingsListContainer" class="space-y-3 max-h-72 overflow-y-auto custom-scrollbar pl-2">
+                </div>
+
+                <div id="noCustomCategoriesMsg" class="hidden text-center py-6 text-slate-400 text-sm">
+                    אין עדיין רשימות מותאמות אישית. צור רשימה חדשה כדי לנהל אותה כאן.
+                </div>
+
+                <div class="pt-2">
+                    <button onclick="window.closeCategorySettingsModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-xl transition">
+                        סגור
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastNotification" class="fixed bottom-6 right-6 z-50 hidden bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300 transform translate-y-4 opacity-0">
+        <i id="toastIcon" class="fas fa-info-circle text-amber-400 text-lg"></i>
+        <span id="toastMessage" class="text-sm font-medium"></span>
+    </div>
+
+    <footer class="bg-slate-950 border-t border-slate-800/80 py-6 text-center text-xs text-slate-500 mt-12">
+        <div class="max-w-7xl mx-auto px-4 space-y-2">
+            <p>מדריך סדר צפייה ביקום הקולנועי של מארוול | כל הפוסטרים והעלילות מעודכנים למעריצים</p>
+            <p class="text-slate-600">כל הזכויות שמורות ל-Marvel Studios, Disney & 20th Century Studios</p>
+        </div>
+    </footer>
+
+    <script>
+        // Initial core dataset of movies and series
+        var defaultMoviesData = [
+            { id: 1, title: "קפטן אמריקה: הנוקם הראשון", year: 2011, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTYzOTc2NzU3Nl5BMl5BanBnX5FtZTcwNjExNjMzNQ@@._V1_SX300.jpg", plot: "בשנת 1941, במהלך מלחמת העולם השנייה, סטיב רוג'רס הצעיר והחולני מתנדב לניסוי סודי של הצבא האמריקאי שהופך אותו לחייל העל 'קפטן אמריקה'." },
+            { id: 2, title: "קפטן מארוול", year: 2019, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTEyODg0OTcwNDJeQTJeQWpwZ15BbWU4MDk3MDE2Njk2._V1_SX300.jpg", plot: "בשנת 1995, קרול דנברס, לוחמת כוחות מיוחדים של גזע הקרי החייזרי, מוצאת את עצמה נקלעת למלחמה גלקטית ומגלה זיכרונות מכדור הארץ." },
+            { id: 3, title: "איירון מן", year: 2008, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTczNTI2ODUwOF5BMl5BanBnX5FtZTcwMTcwNTMzMg@@._V1_SX300.jpg", plot: "טוני סטארק, מיליארדר וגאון טכנולוגי, נחטף במזרח התיכון ובונה חליפת שריון מתקדמת כדי להילחם בפשע כגיבור העל איירון מן." },
+            { id: 4, title: "איירון מן 2", year: 2010, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTM0MDgwNjMyMl5BMl5BanBnX5FtZTcwNTg3NzAzMw@@._V1_SX300.jpg", plot: "העולם יודע שאירון מן הוא טוני סטארק. הוא נאבק בלחצים ממשלתיים ובאויב נקמני בשם איבן ואנקו." },
+            { id: 5, title: "תור", year: 2011, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BOGE4NzU1YTAtNDAzNy00MTg1LWFkYjktYWU0MzMxOGIxYWQxXkEyXkFqcGdeQXVyMTMxODk2OTU@._V1_SX300.jpg", plot: "תור, אל הרעם הגאוותן, מוגלה לכדור הארץ על ידי אביו אודין ועליו ללמוד ענווה כדי להציל את עולמו." },
+            { id: 6, title: "הנוקמים", year: 2012, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNDYxNjQyMjAtNTdiOS00NGYwLWFmNTAtNThmYjU5ZGI2YTI1XkEyXkFqcGdeQXVyMTMxODk2OTU@._V1_SX300.jpg", plot: "לוקי מגיע לכבוש את כדור הארץ, וסוכנות שילד מגייסת את גיבורי העל הגדולים בעולם ליצירת צוות 'הנוקמים'." },
+            { id: 7, title: "איירון מן 3", year: 2013, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMjE5MzcyNDkjNl5BMl5BanBnX5FtZTcwMjQ4MjcxOQ@@._V1_SX300.jpg", plot: "טוני סטארק נאבק בחרדות לאחר ניו יורק ונאלץ להתמודד מול טרוריסט מתוחכם בשם המנדרין." },
+            { id: 8, title: "תור: העולם האפל", year: 2013, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTQyNzAwOTUxOF5BMl5BanBnX5FtZTcwMTE0OTc5OQ@@._V1_SX300.jpg", plot: "תור נאבק להחזיר את הסדר בששת העולמות מול מלקית' ואלפים אפלים, ונאלץ לכרות ברית עם אחיו לוקי." },
+            { id: 9, title: "קפטן אמריקה: חייל החורף", year: 2014, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMzA2NDkwODAwM15BMl5BanBnX5FtZTgwODk5MTgzMTE@._V1_SX300.jpg", plot: "סטיב רוג'רס מגלה קונספירציה עמוקה בתוך שילד ונאלץ להתמודד מול מתנקש מסתורי המכונה 'חייל החורף'." },
+            { id: 10, title: "שומרי הגלקסיה", year: 2014, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTAwMjU5OTgxNjZeQTJeQWpwZ15BbWU4MDUxNDYxODEx._V1_SX300.jpg", plot: "ההרפתקן פיטר קוויל גונב אוצר קוסמי ומאחד חבורת פושעים לא צפויה להצלת הגלקסיה." },
+            { id: 11, title: "שומרי הגלקסיה חלק 2", year: 2017, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNjM0NTc0NzItM2FlYS00YzEwLWE0YmUtNTA2ZWIzODc2OTgxXkEyXkFqcGdeQXVyNTgwNzIyNzg@._V1_SX300.jpg", plot: "השומרים נלחמים על הישרדותם תוך שפיטר קוויל מגלה את זהותו הסודית והאלוהית של אביו אגו." },
+            { id: 12, title: "הנוקמים: עידן אולטרון", year: 2015, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTM4OGJmNWMtOTM4Ni00NTE3LThjMDktZmQ2Yzc3Y2FmNmViXkEyXkFqcGdeQXVyNTgzMDMzMTg@._V1_SX300.jpg", plot: "טוני סטארק בונה בינה מלאכותית להגנת העולם בשם אולטרון, אך התוכנית משתבשת והופכת לאיום קיומי." },
+            { id: 13, title: "אנטמן", year: 2015, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMjM2MDg4MTM2NV5BMl5BanBnX5FtZTgwNTc4OTg3NjE@._V1_SX300.jpg", plot: "הגנב סקוט לאנג מקבל חליפה מיוחדת המאפשרת לו להתכווץ לגודל נמלה ולזכות בכוח אדיר." },
+            { id: 14, title: "קפטן אמריקה: מלחמת האזרחים", year: 2016, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMjQ0MTgyNjAxMV5BMl5BanBnX5FtZTgwNjUzMDkyODE@._V1_SX300.jpg", plot: "מחלוקת על פיקוח ממשלתי קורעת את הנוקמים לשני מחנות יריבים בראשות קפטן אמריקה ואיירון מן." },
+            { id: 15, title: "האלמנה השחורה", year: 2021, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNjRmNDI5MjMtMmFhZi00YzcwLWI4ZGItMGI2MjI0N2Q3YmIwXkEyXkFqcGdeQXVyMTkxNjUyNQ@@._V1_SX300.jpg", plot: "נטשה רומנוף מתמודדת עם פרקים אפלים מעברה כמרגלת וסוכנת החדר האדום." },
+            { id: 16, title: "הפנתר השחור", year: 2018, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTg1MTY2MjYzNV5BMl5BanBnX5FtZTgwMTc4NTMwNDI@._V1_SX300.jpg", plot: "ט'צ'אלה חוזר לואקנדה כדי לרשת את כס המלכות ולהגן על ממלכתו מפני אויב מבית." },
+            { id: 17, title: "ספיידרמן: השיבה הביתה", year: 2017, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNTk4ODQ1MzgzNl5BMl5BanBnX5FtZTgwMTMyMzM4MTI@._V1_SX300.jpg", plot: "פיטר פארקר מאזן בין לימודיו בתיכון לזהותו כספיידרמן, מול נבל מתוחכם בשם הנשר." },
+            { id: 18, title: "דוקטור סטריינג׳", year: 2016, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNjgwNzAzNjk1Nl5BMl5BanBnX5FtZTgwMzQ2NjI1OTE@._V1_SX300.jpg", plot: "מנתח המוח דוקטור סטריינג' מאבד את תפקוד ידיו בתאונה ומגלה את עולם אמנויות הנסתר והמיסטיקה." },
+            { id: 19, title: "תור: ראגנארוק", year: 2017, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMjMyNDkzMzI1OF5BMl5BanBnX5FtZTgwODcxODg5MjI@._V1_SX300.jpg", plot: "תור כלוא בצד השני של היקום ונאלץ להילחם בזירה כדי לחזור ולהציל את אסגארד מאימת הלה." },
+            { id: 20, title: "אנטמן והצרעה", year: 2018, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BYjcyYmM0NzYtNzZhNC00OWM0LThkNDMtZmUxMzU3ZWUxMjQzXkEyXkFqcGdeQXVyMTQxNzMzNDI@._V1_SX300.jpg", plot: "סקוט לאנג והופ ואן דיין (הצרעה) יוצאים למשימה מסוכנת לחילוץ אמה של הופ מממד הקוונטים." },
+            { id: 21, title: "הנוקמים: מלחמת האינסוף", year: 2018, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMjMxNjY2MDU1OV5BMl5BanBnX5FtZTgwNzY1MTUwNTM@._V1_SX300.jpg", plot: "תאנוס יוצא לאסוף את ששת אבני האינסוף. גיבורי היקום מתאחדים לקרב גורלי על קיום מחצית מכל היצורים." },
+            { id: 22, title: "הנוקמים: סוף המשחק", year: 2019, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTc5MDE2ODcwNV5BMl5BanBnX5FtZTgwMzI2NzQ2NzM@._V1_SX300.jpg", plot: "הנוקמים הנותרים יוצאים למסע בזמן כדי להשיב את אבני האינסוף ולהחזיר את הנמחקים לחיים." },
+            { id: 23, title: "לוקי — עונה 1", year: 2021, cat: "series", poster: "https://m.media-amazon.com/images/M/MV5BNmQzMjBhZmEtOGY0NC00MzBlLWE1NGYtZTBjNGFkOWJiNzg2XkEyXkFqcGdeQXVyMTkxNjUyNQ@@._V1_SX300.jpg", plot: "לוקי מוצא את עצמו בידי סוכנות TVA השומרת על ציר הזמן המרכזי." },
+            { id: 24, title: "לוקי — עונה 2", year: 2023, cat: "series", poster: "https://m.media-amazon.com/images/M/MV5BZDU3NDFhNWMtMTRmMy00OTgwLWJlYjYtYWEwMTY5NDI1YzBjXkEyXkFqcGdeQXVyMTkxNjUyNQ@@._V1_SX300.jpg", plot: "לוקי נאבק לייצב את קריסת חוט המציאות וצירי הזמן המתרחבים." },
+            { id: 25, title: "ספיידרמן: רחוק מהבית", year: 2019, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMGZlNTY1ZWUtYTMzNC00ZjUyLWE0MjQtMTMxN2E3ODYxMWVmXkEyXkFqcGdeQXVyMDM2NDM2MQ@@._V1_SX300.jpg", plot: "פיטר פארקר יוצא לטיול באירופה ומגויס על ידי ניק פיורי להילחם ביצורים אלמנטריים לצד מיסטריו." },
+            { id: 26, title: "וונדה-ויז'ן", year: 2021, cat: "series", poster: "https://m.media-amazon.com/images/M/MV5BYjJiNzVjMTktZGY5NC00OWNjLWE2MDYtZmVkN2UwOWY1YmZkXkEyXkFqcGdeQXVyMTkxNjUyNQ@@._V1_SX300.jpg", plot: "וונדה וווויז'ן חיים בסיטקום פרברי שנראה מושלם, אך מתחת לשרטוט חבוי אבל עמוק ומעוות." },
+            { id: 27, title: "שאנג-צ׳י ואגדת עשר הטבעות", year: 2021, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNTliNmJjNDYtNzZmMS00YjllLThmNjktOGQ5N2ZlNzZhOGYxXkEyXkFqcGdeQXVyMTEyNzQ1MTk0._V1_SX300.jpg", plot: "שאנג-צ'י מתעמת עם אביו ומורשת עשר הטבעות העתיקות והעוצמתיות." },
+            { id: 28, title: "ספיידרמן: אין דרך הביתה", year: 2021, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BZWMyYzFjYTYtNTRjYi00OGExLWE2YzgtOGRmZjYxZTU3NzZiXkEyXkFqcGdeQXVyMTEyNzQ1MTk0._V1_SX300.jpg", plot: "זהותו של ספיידרמן נחשפת. לחש משובש של דוקטור סטריינג' מזמן נבלים מיקומים מקבילים." },
+            { id: 29, title: "דוקטור סטריינג׳ בממדי הטירוף", year: 2022, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNWM0ZGJlMzctZmYwMi00NzI3LThmYTQtYjZjMmNkYjNmMzMyXkEyXkFqcGdeQXVyMTM1MTE1NDMx._V1_SX300.jpg", plot: "סטריינג' חוצה ממדים מקבילים כדי להגן על אמריקה צ'אבס מפני כוחות עוצמתיים." },
+            { id: 30, title: "דדפול", year: 2016, cat: "deadpool", poster: "https://m.media-amazon.com/images/M/MV5BYzE5MjY1ZDgtMTkyNC00MTMyLThhMjItZGI5OWY2FlZjc2MTc4XkEyXkFqcGdeQXVyNjUzNDM3MzQ@._V1_SX300.jpg", plot: "וייד וילסון עובר ניסוי שמעניק לו כושר ריפוי מואץ ויוצא למסע נקמה מטורף בתור דדפול." },
+            { id: 31, title: "דדפול 2", year: 2018, cat: "deadpool", poster: "https://m.media-amazon.com/images/M/MV5BNTZkYmVjZjQtNWQ0MS00MjAwLWFjMjYtMmZlNjI1ZTJmNjg2XkEyXkFqcGdeQXVyNjUzNDM3MzQ@._V1_SX300.jpg", plot: "דדפול מקים את 'כוח אקס' כדי להגן על מוטאנט צעיר מפני הלוחם קייבל." },
+            { id: 32, title: "אקס־מן", year: 2000, cat: "xmen", poster: "https://m.media-amazon.com/images/M/MV5BZmIyMDk3NGYtYTMzNy00ZjAxLWEyNjYtZWQxN2NhZDc4MWVkXkEyXkFqcGdeQXVyNTAyODkwOQ@@._V1_SX300.jpg", plot: "פרופסור אקסבייר והאקס-מן נאבקים להגן על האנושות מפני מגנטו ותוכניותיו הקיצוניות." },
+            { id: 33, title: "אקס־מן 2", year: 2003, cat: "xmen", poster: "https://m.media-amazon.com/images/M/MV5BODIxNTQwNjktOTlhZi00ZjI0LTgwNzgtZDFjMjVmM2Y2NTMzXkEyXkFqcGdeQXVyNTAyODkwOQ@@._V1_SX300.jpg", plot: "האקס-מן נאלצים לשתף פעולה עם מגנטו מול גנרל סטרייקר המנסה לחסל את כל המוטאנטים." },
+            { id: 34, title: "אקס־מן: המפלט האחרון", year: 2006, cat: "xmen", poster: "https://m.media-amazon.com/images/M/MV5BMTk1MjAwMzI1Ml5BMl5BanBnX5FtZTcwMTU1MjIzMw@@._V1_SX300.jpg", plot: "פיתוח 'תרופה' למוטציות מעורר מלחמה אדירה במקביל לחזרת ג'ין גריי כפניקס הרסנית." },
+            { id: 35, title: "דדפול & וולברין", year: 2024, cat: "deadpool", poster: "https://m.media-amazon.com/images/M/MV5BZDMxNGQyMTQtYTIyOS00MWUxLWI1NDAtYzAxZmI4NzkwZGU1XkEyXkFqcGdeQXVyMTI4MjUwNjkz._V1_SX300.jpg", plot: "דדפול חובר לוולברין למסע מטורף ביקום הקולנועי של מארוול להצלת עולמם." },
+            { id: 36, title: "תור: אהבה ורעם", year: 2022, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BYmQ0OGY0ZWQtMzVkNi00NzY3LTk0YjAtZjQyNWQ5OGNhYTEyXkEyXkFqcGdeQXVyMDM2NDM2MQ@@._V1_SX300.jpg", plot: "תור נעזר בג'יין פוסטר שנהפכה ל'תור האדירה' כדי להילחם בגור, קצב האלים." },
+            { id: 37, title: "הפנתר השחור: ואקנדה לנצח", year: 2022, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNTM4NjIxNmEtYWE5NS00NDczLTgyNWQtYzg5MGNhNGIwZjFjXkEyXkFqcGdeQXVyMTEyNzQ1MTk0._V1_SX300.jpg", plot: "תושבי ואקנדה מגינים על ממלכתם מפני איום תת-ימי חדש בראשות נאמור." },
+            { id: 38, title: "אנטמן והצרעה: קוונטומאניה", year: 2023, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BNzMzYjE2MmUtY2M5OC00N2Y4LWFlZWItMGQ1MmRmMjEwM2RiXkEyXkFqcGdeQXVyMDM2NDM2MQ@@._V1_SX300.jpg", plot: "משפחת אנטמן נשאבת לתוך ממד הקוונטים ומתעמתת מול קאנג הכובש." },
+            { id: 39, title: "ויז'ן קווסט", year: 2026, cat: "series", poster: "https://m.media-amazon.com/images/M/MV5BMGY2ZjRlYjMtNDM2Zi00ODUyLWI2ZjEtMzcwMTYyYzU3YjdiXkEyXkFqcGdeQXVyMTkxNjUyNQ@@._V1_SX300.jpg", plot: "ויז'ן הלבן מנסה לשחזר את זיכרונותיו ואת זהותו האנושית אבודה." },
+            { id: 40, title: "שומרי הגלקסיה 3", year: 2023, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BOTY2NzFjODctOWUzMC00ZjQxLThkYmItNTFlYWFmMDM3M2IxXkEyXkFqcGdeQXVyMDM2NDM2MQ@@._V1_SX300.jpg", plot: "שומרי הגלקסיה יוצאים למשימת חילוץ להצלת חייו של רוקט הדביבון." },
+            { id: 41, title: "המארוולס", year: 2023, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMTA3MDliOWItYjE5Yy00ZGQ5LWJjMjAtNTI5ODRjY2JhY2Q1XkEyXkFqcGdeQXVyMDM2NDM2MQ@@._V1_SX300.jpg", plot: "קרול דנברס, קמלה קהאן ומוניקה רמבו מחליפות מקומות עקב שילוב כוחות קוסמי." },
+            { id: 42, title: "קפטן אמריקה: עולם חדש מופלא", year: 2025, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BMjA5ZjQ0NjUtYTUwNC00MmFjLTg5OWQtOWExNDFmZjUyNjljXkEyXkFqcGdeQXVyMTM1MTE1NDMx._V1_SX300.jpg", plot: "סם וילסון כקפטן אמריקה נכנס למרכזה של קונספירציה בינלאומית גלובלית." },
+            { id: 43, title: "ת'אנדרבולטס*", year: 2025, cat: "mcu", poster: "https://m.media-amazon.com/images/M/MV5BN2EwYTI2NmUtNTBhMC00OWY0LWFmNTUtYTkzNzcxN2ZjMmVlXkEyXkFqcGdeQXVyMTkxNjUyNQ@@._V1_SX300.jpg", plot: "צוות של נבלים ואנטי-גיבורים מנוהל על ידי הממשלה למשימות מסוכנות במיוחד." }
+        ];
+
+        // Global State Variables
+        var moviesData = [];
+        var watchedMovies = [];
+        var customCategories = [];
+        var deletedMoviesBin = []; // Deleted items storage for Trash Bin
+        var currentCategory = 'all';
+        var showOnlyWatched = false;
+        var isAdminLoggedIn = false;
+        var activeModalMovieId = null;
+        var selectedMultiAssignMovieIds = []; // Multi-selection array for bulk adding
+
+        // ===== נתונים פרטיים לכל חשבון =====
+        var currentUid = null;
+        var onDataChanged = null;
+        var STORAGE_KEYS = {
+            movies: 'mcu_custom_movies_list',
+            watched: 'mcu_watched_movies_list',
+            categories: 'mcu_custom_categories_list',
+            trash: 'mcu_deleted_movies_bin',
+            added: 'mcu_added_titles'
+        };
+
+        // כותרים שנוספו לאתר אחרי שכבר היו לאנשים רשימות שמורות
+        var addedTitles = [];
+        var NEW_TITLES = [
+            { after: "וונדה-ויז'ן", movie: { title: "פלקון וחייל החורף", year: 2021, cat: "series", poster: "", plot: "אחרי סוף המשחק, סם וילסון ובאקי בארנס מתמודדים עם המורשת של קפטן אמריקה. העלילה מתרחשת ב-2024." } },
+            { after: "ת'אנדרבולטס*", movie: { title: "הנוקמים: דומסדיי", year: 2026, cat: "mcu", poster: "", plot: "הנוקמים, ואקנדה, ארבעת המופלאים, ת'אנדרבולטס והאקס-מן מתאחדים מול דוקטור דום." } },
+            { before: "אקס־מן", movie: { title: "אקס־מן: ההתחלה", year: 2011, cat: "xmen", poster: "", plot: "שנות ה-60: צ׳ארלס אקסווייר ואריק לנשר מקימים את האקס־מן." } },
+            { after: "אקס־מן: ההתחלה", movie: { title: "אקס־מן: העתיד שהיה", year: 2014, cat: "xmen", poster: "", plot: "וולברין נשלח אל שנת 1973 כדי למנוע עתיד שבו המוטנטים מושמדים." } },
+            { after: "אקס־מן: העתיד שהיה", movie: { title: "אקס־מן המקור: וולברין", year: 2009, cat: "xmen", poster: "", plot: "סיפור העבר של לוגאן וכיצד קיבל את שלד האדמנטיום." } },
+            { after: "אקס־מן המקור: וולברין", movie: { title: "אקס־מן: אפוקליפסה", year: 2016, cat: "xmen", poster: "", plot: "שנות ה-80: המוטנט הקדום אפוקליפסה מתעורר ומאיים על העולם." } },
+            { after: "אקס־מן: אפוקליפסה", movie: { title: "אקס־מן: הפניקס האפלה", year: 2019, cat: "xmen", poster: "", plot: "שנות ה-90: כוחה של ג׳ין גריי יוצא משליטה." } },
+            { after: "אקס־מן: המפלט האחרון", movie: { title: "וולברין", year: 2013, cat: "xmen", poster: "", plot: "לוגאן נוסע ליפן ומתמודד עם עברו." } },
+            { after: "וולברין", movie: { title: "המוטנטים החדשים", year: 2020, cat: "xmen", poster: "", plot: "חמישה מוטנטים צעירים כלואים במוסד סודי." } },
+            { after: "המוטנטים החדשים", movie: { title: "לוגאן", year: 2017, cat: "xmen", poster: "", plot: "בעתיד, לוגאן המזדקן מגן על ילדה מוטנטית." } },
+            { after: "הנוקמים: דומסדיי", movie: { title: "הנוקמים: מלחמות סודיות", year: 2027, cat: "mcu", releaseDate: "2027-12-17", poster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", autoPoster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", plot: "ממשיך את אירועי דומסדיי: אחרי קריסת הרב-יקום, דוקטור דום שולט בעולם שיצר, Battleworld. סיום סאגת הרב-יקום. בימוי: אנתוני וג׳ו רוסו. בקאסט: רוברט דאוני ג׳וניור, כריס אוונס, פדרו פסקל, אנתוני מאקי, פלורנס פיו, ונסה קירבי, טום הולנד ועוד." } }
+        ];
+
+        function addNewTitles() {
+            NEW_TITLES.forEach(function(item) {
+                var title = item.movie.title;
+                if (addedTitles.indexOf(title) !== -1) return;
+                addedTitles.push(title);
+                if (moviesData.concat(deletedMoviesBin).some(function(m) { return m.title === title; })) return;
+                var watchedNow = moviesData.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; });
+                var at = moviesData.findIndex(function(m) { return m.title === (item.before || item.after); });
+                moviesData.splice(at === -1 ? moviesData.length : at + (item.before ? 0 : 1), 0, Object.assign({}, item.movie));
+                // ממספרים מחדש ושומרים את סימוני "נצפה" על אותם סרטים
+                moviesData.forEach(function(m, i) { m.id = i + 1; });
+                watchedMovies = watchedNow.map(function(m) { return m.id; });
+            });
+        }
+
+        function readStored(suffix) {
+            var data = {}, found = false;
+            Object.keys(STORAGE_KEYS).forEach(function(name) {
+                try {
+                    var value = localStorage.getItem(STORAGE_KEYS[name] + suffix);
+                    if (value) { data[name] = JSON.parse(value); found = true; }
+                } catch(e) {}
+            });
+            return found ? data : null;
+        }
+
+        function readLocalData(uid) { return readStored(':' + uid); }
+
+        // נתונים שנשמרו לפני שהיו חשבונות עוברים לחשבון הראשון שמתחבר בדפדפן הזה
+        function takeLegacyData() {
+            var data = readStored('');
+            Object.keys(STORAGE_KEYS).forEach(function(name) {
+                try { localStorage.removeItem(STORAGE_KEYS[name]); } catch(e) {}
+            });
+            return data;
+        }
+
+        function applyData(data) {
+            data = data || {};
+            moviesData = data.movies || JSON.parse(JSON.stringify(defaultMoviesData));
+            watchedMovies = data.watched || [];
+            customCategories = data.categories || [];
+            deletedMoviesBin = data.trash || [];
+            addedTitles = data.added || [];
+            addNewTitles();
+            migrateLists();
+        }
+
+        function collectData() {
+            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles };
+        }
+
+        function loadSavedData() {
+            applyData(currentUid ? readLocalData(currentUid) : null);
+        }
+
+        function writeStored(name, value) {
+            if (!currentUid) return;
+            try { localStorage.setItem(STORAGE_KEYS[name] + ':' + currentUid, JSON.stringify(value)); } catch(e) {}
+            if (onDataChanged) onDataChanged();
+        }
+
+        // מחליף את כל מה שמוצג בנתונים של החשבון שהתחבר (או מנקה בהתנתקות)
+        function showUserData(uid, data) {
+            currentUid = uid;
+            applyData(data);
+            if (uid) Object.keys(STORAGE_KEYS).forEach(function(name) {
+                try { localStorage.setItem(STORAGE_KEYS[name] + ':' + uid, JSON.stringify(collectData()[name])); } catch(e) {}
+            });
+            isAdminLoggedIn = false;
+            activeModalMovieId = null;
+            selectedMultiAssignMovieIds = [];
+            document.querySelectorAll('#movieModal, #addMovieModal, #addCategoryModal, #addMovieToCustomModal, #categorySettingsModal, #trashBinModal, #adminModal, #customConfirmModal')
+                .forEach(function(el) { el.classList.add('hidden'); });
+            populateCategoryDropdownOptions();
+            updateAdminUIState();
+            resetToHome();
+            renderDynamicCategoryTabs();
+            updateProgress();
+        }
+
+        // ===== פוסטרים אוטומטיים מוויקיפדיה =====
+        var POSTER_PAGES = {
+            "הנוקמים: מלחמות סודיות": "Avengers: Secret Wars",
+            "אקס־מן: ההתחלה": "X-Men: First Class",
+            "אקס־מן: העתיד שהיה": "X-Men: Days of Future Past",
+            "אקס־מן המקור: וולברין": "X-Men Origins: Wolverine",
+            "אקס־מן: אפוקליפסה": "X-Men: Apocalypse",
+            "אקס־מן: הפניקס האפלה": "Dark Phoenix (film)",
+            "וולברין": "The Wolverine (film)",
+            "המוטנטים החדשים": "The New Mutants (film)",
+            "לוגאן": "Logan (film)",
+            "פלקון וחייל החורף": "The Falcon and the Winter Soldier",
+            "הנוקמים: דומסדיי": "Avengers: Doomsday",
+            "קפטן אמריקה: הנוקם הראשון": "Captain America: The First Avenger",
+            "קפטן מארוול": "Captain Marvel (film)",
+            "איירון מן": "Iron Man (2008 film)",
+            "איירון מן 2": "Iron Man 2",
+            "תור": "Thor (film)",
+            "הנוקמים": "The Avengers (2012 film)",
+            "איירון מן 3": "Iron Man 3",
+            "תור: העולם האפל": "Thor: The Dark World",
+            "קפטן אמריקה: חייל החורף": "Captain America: The Winter Soldier",
+            "שומרי הגלקסיה": "Guardians of the Galaxy (film)",
+            "שומרי הגלקסיה חלק 2": "Guardians of the Galaxy Vol. 2",
+            "הנוקמים: עידן אולטרון": "Avengers: Age of Ultron",
+            "אנטמן": "Ant-Man (film)",
+            "קפטן אמריקה: מלחמת האזרחים": "Captain America: Civil War",
+            "האלמנה השחורה": "Black Widow (2021 film)",
+            "הפנתר השחור": "Black Panther (film)",
+            "ספיידרמן: השיבה הביתה": "Spider-Man: Homecoming",
+            "דוקטור סטריינג׳": "Doctor Strange (2016 film)",
+            "תור: ראגנארוק": "Thor: Ragnarok",
+            "אנטמן והצרעה": "Ant-Man and the Wasp",
+            "הנוקמים: מלחמת האינסוף": "Avengers: Infinity War",
+            "הנוקמים: סוף המשחק": "Avengers: Endgame",
+            "לוקי — עונה 1": "Loki season 1",
+            "לוקי — עונה 2": "Loki season 2",
+            "ספיידרמן: רחוק מהבית": "Spider-Man: Far From Home",
+            "וונדה-ויז'ן": "WandaVision",
+            "שאנג-צ׳י ואגדת עשר הטבעות": "Shang-Chi and the Legend of the Ten Rings",
+            "ספיידרמן: אין דרך הביתה": "Spider-Man: No Way Home",
+            "דוקטור סטריינג׳ בממדי הטירוף": "Doctor Strange in the Multiverse of Madness",
+            "דדפול": "Deadpool (film)",
+            "דדפול 2": "Deadpool 2",
+            "אקס־מן": "X-Men (film)",
+            "אקס־מן 2": "X2 (film)",
+            "אקס־מן: המפלט האחרון": "X-Men: The Last Stand",
+            "דדפול & וולברין": "Deadpool & Wolverine",
+            "תור: אהבה ורעם": "Thor: Love and Thunder",
+            "הפנתר השחור: ואקנדה לנצח": "Black Panther: Wakanda Forever",
+            "אנטמן והצרעה: קוונטומאניה": "Ant-Man and the Wasp: Quantumania",
+            "ויז'ן קווסט": "VisionQuest",
+            "שומרי הגלקסיה 3": "Guardians of the Galaxy Vol. 3",
+            "המארוולס": "The Marvels",
+            "קפטן אמריקה: עולם חדש מופלא": "Captain America: Brave New World",
+            "ת'אנדרבולטס*": "Thunderbolts*"
+        };
+
+        // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
+        function needsPoster(m) {
+            return !m.poster || /m\.media-amazon\.com|placehold\.co/.test(m.poster) || m.poster === m.autoPoster;
+        }
+
+        function fixSavedDetails(m) {
+            m.title = m.title.replace('ال', 'ה');
+            if (m.title === "ויז'ן קווסט" && m.year === 2025) m.year = 2026;
+        }
+
+        async function loadPosters() {
+            var all = moviesData.concat(deletedMoviesBin);
+            all.forEach(fixSavedDetails);
+            var pages = all.filter(function(m) { return POSTER_PAGES[m.title] && needsPoster(m); })
+                           .map(function(m) { return POSTER_PAGES[m.title]; });
+            if (!pages.length) return;
+
+            try {
+                var unique = Array.from(new Set(pages));
+                var renamed = {};
+                var images = {};
+                for (var start = 0; start < unique.length; start += 50) {
+                    var url = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*' +
+                        '&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=500&pilicense=any&pilimit=50' +
+                        '&titles=' + encodeURIComponent(unique.slice(start, start + 50).join('|'));
+                    var response = await fetch(url);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    var query = (await response.json()).query;
+                    (query.normalized || []).concat(query.redirects || []).forEach(function(r) { renamed[r.from] = r.to; });
+                    query.pages.forEach(function(p) { if (p.thumbnail) images[p.title] = p.thumbnail.source; });
+                }
+
+                // עוברים שוב על הרשימה העדכנית, למקרה שהשתנתה בזמן הטעינה
+                moviesData.concat(deletedMoviesBin).forEach(function(m) {
+                    var page = POSTER_PAGES[m.title];
+                    if (!page || !needsPoster(m)) return;
+                    while (renamed[page]) page = renamed[page];
+                    if (images[page]) m.poster = m.autoPoster = images[page];
+                });
+
+                saveMoviesListToStorage();
+                saveTrashBinToStorage();
+                renderMovies();
+            } catch (e) {
+                console.error('Poster loading failed', e);
+            }
+        }
+
+        function saveMoviesListToStorage() { writeStored('movies', moviesData); }
+        function saveWatchedListToStorage() { writeStored('watched', watchedMovies); }
+        function saveCategoriesListToStorage() { writeStored('categories', customCategories); }
+        function saveTrashBinToStorage() { writeStored('trash', deletedMoviesBin); }
+
+        function showToast(message, iconClass) {
+            var toast = document.getElementById('toastNotification');
+            var toastMsg = document.getElementById('toastMessage');
+            var toastIcon = document.getElementById('toastIcon');
+            if (!toast || !toastMsg) return;
+
+            toastMsg.textContent = message;
+            if (toastIcon && iconClass) {
+                toastIcon.className = iconClass + " text-lg";
+            }
+
+            toast.classList.remove('hidden');
+            setTimeout(function() {
+                toast.classList.remove('translate-y-4', 'opacity-0');
+            }, 10);
+
+            setTimeout(function() {
+                toast.classList.add('translate-y-4', 'opacity-0');
+                setTimeout(function() {
+                    toast.classList.add('hidden');
+                }, 300);
+            }, 3000);
+        }
+
+        function showConfirmModal(message, onConfirm) {
+            var modal = document.getElementById('customConfirmModal');
+            var msgEl = document.getElementById('customConfirmMessage');
+            var yesBtn = document.getElementById('customConfirmYesBtn');
+            var noBtn = document.getElementById('customConfirmNoBtn');
+
+            if (!modal || !msgEl || !yesBtn || !noBtn) return;
+
+            msgEl.textContent = message;
+
+            var handleYes = function() {
+                modal.classList.add('hidden');
+                yesBtn.removeEventListener('click', handleYes);
+                noBtn.removeEventListener('click', handleNo);
+                if (onConfirm) onConfirm();
+            };
+
+            var handleNo = function() {
+                modal.classList.add('hidden');
+                yesBtn.removeEventListener('click', handleYes);
+                noBtn.removeEventListener('click', handleNo);
+            };
+
+            yesBtn.onclick = handleYes;
+            noBtn.onclick = handleNo;
+
+            modal.classList.remove('hidden');
+        }
+
+        function filterCategory(categoryKey, event) {
+            currentCategory = categoryKey;
+            
+            var allBtns = document.querySelectorAll('.cat-btn');
+            allBtns.forEach(function(b) {
+                b.className = 'cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition';
+            });
+
+            if (event && event.target) {
+                event.target.className = 'cat-btn bg-marvel-red text-white px-4 py-1.5 rounded-full text-sm font-medium transition shadow-md';
+            }
+
+            renderMovies();
+        }
+
+        function resetToHome() {
+            filterCategory('all', null);
+            var searchInput = document.getElementById('searchInput');
+            if (searchInput) searchInput.value = '';
+            showOnlyWatched = false;
+            var btn = document.getElementById('watchedFilterBtn');
+            if (btn) btn.className = 'bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:border-marvel-red px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5';
+            renderMovies();
+        }
+
+        function handleSearch() {
+            renderMovies();
+        }
+
+        function toggleWatchedFilter() {
+            showOnlyWatched = !showOnlyWatched;
+            var btn = document.getElementById('watchedFilterBtn');
+            if (btn) {
+                if (showOnlyWatched) {
+                    btn.className = 'bg-green-600 text-slate-950 font-bold border border-green-400 px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5 shadow-lg';
+                } else {
+                    btn.className = 'bg-slate-800 border border-slate-700 text-slate-300 hover:text-white hover:border-marvel-red px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5';
+                }
+            }
+            renderMovies();
+        }
+
+        function openModal(movieId) {
+            var movie = moviesData.find(function(m) { return m.id === movieId; });
+            if (!movie) return;
+
+            activeModalMovieId = movieId;
+
+            var modal = document.getElementById('movieModal');
+            var modalContainer = document.getElementById('modalContainer');
+            
+            document.getElementById('modalYear').textContent = isUpcoming(movie) ? 'יוצא ב-' + formatDate(movie.releaseDate) : movie.year;
+            var length = durationText(movie);
+            var lengthBox = document.getElementById('modalDuration');
+            lengthBox.textContent = length ? '⏱ ' + (movie.cat === 'series' ? '' : 'אורך הסרט: ') + length : '';
+            lengthBox.style.display = length ? '' : 'none';
+            document.getElementById('modalWatchedBtn').style.display = isUpcoming(movie) ? 'none' : '';
+            document.getElementById('modalNumber').textContent = '#' + movie.id + ' ברשימה';
+            document.getElementById('modalTitle').textContent = movie.title;
+            document.getElementById('modalPlot').textContent = movie.plot || 'אין תקציר עלילה זמין.';
+            
+            var posterImg = document.getElementById('modalPoster');
+            posterImg.alt = movie.title;
+            posterImg.src = movie.poster;
+
+            var catObj = findList(movie.cat);
+            var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : 'MCU')));
+            document.getElementById('modalCategory').innerHTML = '<i class="fas fa-film text-marvel-red"></i> <span>' + catLabel + '</span>';
+
+            updateModalWatchedButtonState();
+
+            var editBtn = document.getElementById('editPosterBtn');
+            var deleteBtn = document.getElementById('deleteMovieBtn');
+            var deleteBtnText = document.getElementById('deleteModalBtnText');
+
+            var openList = findList(currentCategory);
+            var isCustomCat = !!openList;
+
+            if (isAdminLoggedIn) {
+                if (editBtn) editBtn.classList.remove('hidden');
+                if (deleteBtn) deleteBtn.classList.remove('hidden');
+                
+                if (isCustomCat) {
+                    deleteBtnText.textContent = "הסר סרט מרשימה זו (" + openList.name + ")";
+                } else {
+                    deleteBtnText.textContent = "מחק סרט זה (מנהל)";
+                }
+            } else {
+                if (editBtn) editBtn.classList.add('hidden');
+                if (deleteBtn) deleteBtn.classList.add('hidden');
+                if (isCustomCat && !openList.shared && deleteBtn) {
+                    deleteBtn.classList.remove('hidden');
+                    deleteBtnText.textContent = 'הסר מהרשימה שלי';
+                }
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(function() {
+                modalContainer.classList.remove('scale-95', 'opacity-0');
+                modalContainer.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeModal() {
+            var modal = document.getElementById('movieModal');
+            var modalContainer = document.getElementById('modalContainer');
+            if (!modal) return;
+
+            modalContainer.classList.remove('scale-100', 'opacity-100');
+            modalContainer.classList.add('scale-95', 'opacity-0');
+
+            setTimeout(function() {
+                modal.classList.add('hidden');
+                activeModalMovieId = null;
+            }, 200);
+        }
+
+        function deleteMovieById(movieId) {
+            var movie = moviesData.find(function(m) { return m.id === movieId; });
+            if (!movie) return;
+
+            var list = findList(currentCategory);
+            if (list) {
+                if (!canEditList(list)) return;
+                showConfirmModal(list.shared ? 'להסיר את הסרט מהרשימה אצל כל המשתמשים?' : 'להסיר את הסרט מהרשימה שלך?', function() {
+                    closeModal();
+                    removeFromList(list.key, movie.title);
+                    renderMovies();
+                    showToast('הסרט הוסר מהרשימה', 'fas fa-info-circle text-amber-400');
+                });
+                return;
+            }
+            if (!isAdminLoggedIn) return;
+
+            // Global Deletion (Sent to Trash Bin)
+            showConfirmModal('האם אתה בטוח שברצונך למחוק סרט זה? (הסרט יועבר לסל המחזור ותוכל לשחזר אותו בעת הצורך)', function() {
+                closeModal();
+                // Move to Trash Bin
+                deletedMoviesBin.push(JSON.parse(JSON.stringify(movie)));
+                saveTrashBinToStorage();
+
+                // Remove from main list
+                moviesData = moviesData.filter(function(m) { return m.id !== movieId; });
+                watchedMovies = watchedMovies.filter(function(id) { return id !== movieId; });
+
+                // Re-index remaining movies
+                moviesData.forEach(function(m, idx) {
+                    m.id = idx + 1;
+                });
+
+                saveMoviesListToStorage();
+                saveWatchedListToStorage();
+
+                updateProgress();
+                renderMovies();
+                showToast('הסרט נמחק והועבר לסל המחזור!', 'fas fa-trash text-amber-400');
+            });
+        }
+
+        function openTrashBinModal() {
+            var modal = document.getElementById('trashBinModal');
+            renderTrashBinList();
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeTrashBinModal() {
+            var modal = document.getElementById('trashBinModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function renderTrashBinList() {
+            var container = document.getElementById('trashBinListContainer');
+            var emptyMsg = document.getElementById('emptyTrashBinMsg');
+            var clearBtn = document.getElementById('clearTrashBtn');
+
+            if (!container) return;
+
+            container.innerHTML = '';
+
+            if (deletedMoviesBin.length === 0) {
+                if (emptyMsg) emptyMsg.classList.remove('hidden');
+                if (clearBtn) clearBtn.classList.add('hidden');
+                return;
+            } else {
+                if (emptyMsg) emptyMsg.classList.add('hidden');
+                if (clearBtn) clearBtn.classList.remove('hidden');
+            }
+
+            deletedMoviesBin.forEach(function(item, index) {
+                var row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800 hover:border-slate-700 transition';
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <img src="${item.poster}" alt="${item.title}" class="w-10 h-14 object-contain rounded-md bg-slate-900" onerror="window.handleImgError(this)">
+                        <div>
+                            <h4 class="text-sm font-bold text-white font-heading">${item.title}</h4>
+                            <span class="text-xs text-slate-400">${item.year}</span>
+                        </div>
+                    </div>
+                    <button onclick="window.restoreMovieFromTrash(${index})" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl transition flex items-center gap-1.5 shadow">
+                        <i class="fas fa-undo"></i> שחזר סרט
+                    </button>
+                `;
+
+                container.appendChild(row);
+            });
+        }
+
+        function restoreMovieFromTrash(index) {
+            if (index < 0 || index >= deletedMoviesBin.length) return;
+
+            var restoredItem = deletedMoviesBin.splice(index, 1)[0];
+            
+            // Assign next available ID
+            var nextId = moviesData.length > 0 ? Math.max.apply(null, moviesData.map(function(m) { return m.id; })) + 1 : 1;
+            restoredItem.id = nextId;
+
+            moviesData.push(restoredItem);
+
+            saveMoviesListToStorage();
+            saveTrashBinToStorage();
+
+            renderTrashBinList();
+            updateProgress();
+            renderMovies();
+
+            showToast('הסרט "' + restoredItem.title + '" שוחזר בהצלחה!', 'fas fa-check-circle text-green-400');
+        }
+
+        function clearEntireTrashBin() {
+            deletedMoviesBin = [];
+            saveTrashBinToStorage();
+            renderTrashBinList();
+            showToast('סל המחזור רוקן לחלוטין', 'fas fa-trash text-red-400');
+        }
+
+        function openAddMovieToCustomCategoryModal() {
+            var modal = document.getElementById('addMovieToCustomModal');
+            if (!modal) return;
+
+            selectedMultiAssignMovieIds = [];
+
+            // Reset fields for new creation tab
+            document.getElementById('custNewTitle').value = '';
+            document.getElementById('custNewYear').value = '';
+            document.getElementById('custNewPoster').value = '';
+            document.getElementById('custNewPlot').value = '';
+            document.getElementById('custNewPos').value = moviesData.length + 1;
+
+            var errNew = document.getElementById('custNewError');
+            var errExist = document.getElementById('custExistingError');
+            if (errNew) errNew.classList.add('hidden');
+            if (errExist) errExist.classList.add('hidden');
+
+            document.getElementById('customTabNewBtn').classList.toggle('hidden', !isAdminLoggedIn);
+            switchCustomAddTab('existing');
+            populateExistingMoviesGrid();
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeAddMovieToCustomCategoryModal() {
+            var modal = document.getElementById('addMovieToCustomModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function switchCustomAddTab(mode) {
+            var btnNew = document.getElementById('customTabNewBtn');
+            var btnExist = document.getElementById('customTabExistingBtn');
+            var divNew = document.getElementById('customModeNewDiv');
+            var divExist = document.getElementById('customModeExistingDiv');
+
+            if (mode === 'new') {
+                if (btnNew) btnNew.className = 'flex-1 py-2 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 transition';
+                if (btnExist) btnExist.className = 'flex-1 py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition';
+                if (divNew) divNew.classList.remove('hidden');
+                if (divExist) divExist.classList.add('hidden');
+            } else {
+                if (btnNew) btnNew.className = 'flex-1 py-2 text-xs font-bold rounded-lg text-slate-400 hover:text-white transition';
+                if (btnExist) btnExist.className = 'flex-1 py-2 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 transition';
+                if (divNew) divNew.classList.add('hidden');
+                if (divExist) divExist.classList.remove('hidden');
+            }
+        }
+
+        function populateExistingMoviesGrid() {
+            var container = document.getElementById('custExistingGridContainer');
+            var badge = document.getElementById('selectedCountBadge');
+            if (!container) return;
+
+            container.innerHTML = '';
+
+            if (badge) {
+                badge.textContent = selectedMultiAssignMovieIds.length + ' נבחרו';
+            }
+
+            var openList = findList(currentCategory);
+            moviesData.filter(function(m) { return !isUpcoming(m) && !(openList && listHas(openList, m)); }).forEach(function(m) {
+                var isSelected = selectedMultiAssignMovieIds.indexOf(m.id) !== -1;
+                var card = document.createElement('div');
+                card.className = `cursor-pointer p-2 rounded-xl border flex flex-col justify-between items-center text-center transition-all ${
+                    isSelected 
+                    ? 'bg-amber-500/25 border-amber-400 ring-2 ring-amber-400/80 shadow-lg scale-95' 
+                    : 'bg-slate-900 border-slate-800 hover:border-slate-600 hover:bg-slate-800/80'
+                }`;
+                card.onclick = function() { toggleMovieMultiSelection(m.id); };
+
+                card.innerHTML = `
+                    <div class="relative w-full aspect-[2/3] rounded-lg overflow-hidden bg-slate-950 mb-1.5">
+                        <img src="${m.poster}" alt="${m.title}" class="w-full h-full object-contain" onerror="window.handleImgError(this)">
+                        ${isSelected ? '<div class="absolute inset-0 bg-amber-500/30 flex items-center justify-center"><i class="fas fa-check-circle text-amber-300 text-3xl shadow-lg"></i></div>' : ''}
+                    </div>
+                    <span class="text-[11px] font-bold text-white line-clamp-1 w-full" title="${m.title}">${m.title}</span>
+                    <span class="text-[9px] font-semibold text-slate-400">${m.year}</span>
+                `;
+
+                container.appendChild(card);
+            });
+        }
+
+        function toggleMovieMultiSelection(movieId) {
+            var idx = selectedMultiAssignMovieIds.indexOf(movieId);
+            if (idx !== -1) {
+                selectedMultiAssignMovieIds.splice(idx, 1);
+            } else {
+                selectedMultiAssignMovieIds.push(movieId);
+            }
+
+            var err = document.getElementById('custExistingError');
+            if (err) err.classList.add('hidden');
+
+            populateExistingMoviesGrid();
+        }
+
+        function submitAssignExistingMovieToCustomCategory() {
+            var err = document.getElementById('custExistingError');
+
+            if (selectedMultiAssignMovieIds.length === 0) {
+                if (err) err.classList.remove('hidden');
+                return;
+            }
+
+            var chosen = moviesData.filter(function(m) { return selectedMultiAssignMovieIds.indexOf(m.id) !== -1; });
+            if (!addToList(currentCategory, chosen)) return;
+            var count = chosen.length;
+
+            closeAddMovieToCustomCategoryModal();
+            renderMovies();
+            showToast(count + ' סרטים נוספו בהצלחה לרשימה זו!', 'fas fa-check-double text-green-400');
+        }
+
+        function openAddCategoryModal() {
+            var modal = document.getElementById('addCategoryModal');
+            var input = document.getElementById('newCategoryNameInput');
+            var err = document.getElementById('categoryModalError');
+            if (err) err.classList.add('hidden');
+            if (input) input.value = '';
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeAddCategoryModal() {
+            var modal = document.getElementById('addCategoryModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function openCategorySettingsModal() {
+            var modal = document.getElementById('categorySettingsModal');
+            renderCategorySettingsList();
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeCategorySettingsModal() {
+            var modal = document.getElementById('categorySettingsModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function renderCategorySettingsList() {
+            var container = document.getElementById('categorySettingsListContainer');
+            var noMsg = document.getElementById('noCustomCategoriesMsg');
+            if (!container) return;
+
+            container.innerHTML = '';
+
+            var editable = allLists().filter(canEditList);
+            if (editable.length === 0) {
+                if (noMsg) noMsg.classList.remove('hidden');
+                return;
+            } else {
+                if (noMsg) noMsg.classList.add('hidden');
+            }
+
+            editable.forEach(function(cat) {
+                var row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-3 bg-slate-950 p-3 rounded-xl border border-slate-800';
+
+                var inputId = 'edit_cat_input_' + cat.key;
+                row.innerHTML = `
+                    <div class="flex-grow flex items-center gap-2">
+                        <input type="text" id="${inputId}" value="${escapeText(cat.name)}" 
+                            class="w-full bg-slate-900 border border-slate-700 text-sm text-white rounded-lg px-3 py-1.5 focus:outline-none focus:border-amber-400">
+                    </div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <button onclick="window.saveCategoryEdit('${cat.key}')" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <i class="fas fa-save"></i> שמור
+                        </button>
+                        <button onclick="window.deleteCustomCategory('${cat.key}', event)" class="bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/40 text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <i class="fas fa-trash"></i> מחק
+                        </button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function saveCategoryEdit(key) {
+            var inputId = 'edit_cat_input_' + key;
+            var input = document.getElementById(inputId);
+            if (!input) return;
+
+            var newName = input.value.trim();
+            if (!newName) {
+                showToast('שם הרשימה אינו יכול להיות ריק', 'fas fa-exclamation-triangle text-red-400');
+                return;
+            }
+
+            var cat = findList(key);
+            if (cat) {
+                if (!canEditList(cat)) return;
+            var newName = newName;
+            if (cat.shared) {
+                if (!publishShared(sharedLists.map(function(l) { return l.key === key ? Object.assign({}, l, { name: newName }) : l; }))) return;
+            } else {
+                customCategories.find(function(c) { return c.key === key; }).name = newName;
+                saveCategoriesListToStorage();
+            }
+                populateCategoryDropdownOptions();
+                renderDynamicCategoryTabs();
+                renderCategorySettingsList();
+                renderMovies();
+                showToast('שם הרשימה עודכן בהצלחה', 'fas fa-check text-green-400');
+            }
+        }
+
+        function submitCreateCategory() {
+            var input = document.getElementById('newCategoryNameInput');
+            var err = document.getElementById('categoryModalError');
+            if (!input) return;
+
+            var catName = input.value.trim();
+            if (!catName) {
+                if (err) err.classList.remove('hidden');
+                return;
+            }
+
+            var catKey = 'custom_' + Date.now();
+            if (isAdminLoggedIn) {
+                if (!publishShared(sharedLists.concat({ key: catKey, name: catName, movies: [] }))) return;
+            } else {
+                customCategories.push({ key: catKey, name: catName, titles: [] });
+                saveCategoriesListToStorage();
+            }
+            closeAddCategoryModal();
+            refreshLists();
+
+            showToast('הרשימה "' + catName + '" נוצרה' + (isAdminLoggedIn ? ' לכל המשתמשים' : ' רק אצלך') + '!', 'fas fa-folder-plus text-green-400');
+        }
+
+        function deleteCustomCategory(key, event) {
+            if (event) event.stopPropagation();
+            var list = findList(key);
+            if (!canEditList(list)) return;
+
+            showConfirmModal(list.shared ? 'למחוק את הרשימה אצל כל המשתמשים?' : 'למחוק את הרשימה שלך? (הסרטים עצמם יישארו באתר)', function() {
+                if (list.shared) {
+                    if (!publishShared(sharedLists.filter(function(l) { return l.key !== key; }))) return;
+                } else {
+                    customCategories = customCategories.filter(function(c) { return c.key !== key; });
+                    saveCategoriesListToStorage();
+                }
+                refreshLists();
+                showToast('הרשימה נמחקה', 'fas fa-trash text-amber-400');
+            });
+        }
+
+        function renderDynamicCategoryTabs() {
+            var container = document.getElementById('dynamicCatButtonsContainer');
+            var addBtn = document.getElementById('addCategoryBtn');
+            var settingsBtn = document.getElementById('categorySettingsBtn');
+            if (!container) return;
+
+            container.innerHTML = '';
+
+            if (addBtn) {
+                if (true) {
+                    addBtn.classList.remove('hidden');
+                    addBtn.classList.add('flex');
+                } else {
+                    addBtn.classList.add('hidden');
+                    addBtn.classList.remove('flex');
+                }
+            }
+
+            if (settingsBtn) {
+                if (true) {
+                    settingsBtn.classList.remove('hidden');
+                    settingsBtn.classList.add('flex');
+                } else {
+                    settingsBtn.classList.add('hidden');
+                    settingsBtn.classList.remove('flex');
+                }
+            }
+
+            allLists().forEach(function(cat) {
+                var btnWrapper = document.createElement('div');
+                btnWrapper.className = 'inline-flex items-center relative group';
+
+                var isActive = currentCategory === cat.key;
+                var btnClass = isActive 
+                    ? 'cat-btn bg-marvel-red text-white px-4 py-1.5 rounded-full text-sm font-medium transition shadow-md' 
+                    : 'cat-btn bg-slate-800 text-slate-300 hover:bg-slate-700 px-4 py-1.5 rounded-full text-sm font-medium transition';
+
+                var btn = document.createElement('button');
+                btn.className = btnClass;
+                btn.textContent = (cat.shared ? '' : '🔒 ') + cat.name;
+                btn.onclick = function(e) { filterCategory(cat.key, e); };
+                btnWrapper.appendChild(btn);
+
+                container.appendChild(btnWrapper);
+            });
+        }
+
+        function populateCategoryDropdownOptions() {
+            var select = document.getElementById('addCategory');
+            if (!select) return;
+
+            select.innerHTML = `
+                <option value="mcu">היקום הראשי (MCU)</option>
+                <option value="xmen">אקס-מן</option>
+                <option value="deadpool">דדפול</option>
+                <option value="series">סדרה</option>
+            `;
+        }
+
+        function toggleAdminState() {
+            if (isAdminLoggedIn) {
+                isAdminLoggedIn = false;
+                updateAdminUIState();
+                renderDynamicCategoryTabs();
+                showToast("יצאת ממצב מנהל בהצלחה", "fas fa-shield-alt text-amber-400");
+                renderMovies();
+            } else {
+                var adminModal = document.getElementById('adminModal');
+                var err = document.getElementById('adminModalError');
+                var codeInput = document.getElementById('adminCodeInput');
+                if (err) err.classList.add('hidden');
+                if (codeInput) codeInput.value = '';
+                if (adminModal) adminModal.classList.remove('hidden');
+            }
+        }
+
+        function closeAdminModal() {
+            var adminModal = document.getElementById('adminModal');
+            if (adminModal) adminModal.classList.add('hidden');
+        }
+
+        function submitAdminCode() {
+            var codeInput = document.getElementById('adminCodeInput');
+            var err = document.getElementById('adminModalError');
+            if (!codeInput) return;
+
+            if (codeInput.value.trim() === '2607') {
+                isAdminLoggedIn = true;
+                closeAdminModal();
+                updateAdminUIState();
+                renderDynamicCategoryTabs();
+                showToast("התחברת בהצלחה כמנהל מערכת!", "fas fa-user-shield text-green-400");
+                renderMovies();
+            } else {
+                if (err) err.classList.remove('hidden');
+            }
+        }
+
+        function updateAdminUIState() {
+            var icon = document.getElementById('adminLockIcon');
+            var text = document.getElementById('adminLockText');
+            var floatingBtn = document.getElementById('addMovieFloatingBtn');
+            var trashBtn = document.getElementById('trashBinBtn');
+
+            if (isAdminLoggedIn) {
+                if (icon) icon.className = 'fas fa-unlock text-green-400';
+                if (text) text.textContent = 'יציאה ממנהל';
+                if (floatingBtn) floatingBtn.classList.remove('hidden');
+                if (trashBtn) trashBtn.classList.remove('hidden');
+            } else {
+                if (icon) icon.className = 'fas fa-lock';
+                if (text) text.textContent = 'קוד מנהל';
+                if (floatingBtn) floatingBtn.classList.add('hidden');
+                if (trashBtn) trashBtn.classList.add('hidden');
+            }
+
+            renderDynamicCategoryTabs();
+            renderCategorySettingsList();
+            renderMovies();
+        }
+
+        // ===== סרטים עתידיים =====
+        function todayString() {
+            var d = new Date();
+            return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        }
+        function isUpcoming(m) { return !!m.releaseDate && !m.releaseSeen; }
+        // היציאה היא בחצות (שעון המכשיר) של תאריך היציאה
+        function msLeft(m) { return new Date(m.releaseDate + 'T00:00:00').getTime() - Date.now(); }
+        function formatDate(value) { return value.split('-').reverse().join('.'); }
+        function countdownHtml(ms) {
+            var t = Math.max(0, Math.ceil(ms / 1000));
+            var parts = [[Math.floor(t / 86400), 'ימים'], [Math.floor(t / 3600) % 24, 'שעות'], [Math.floor(t / 60) % 60, 'דקות'], [t % 60, 'שניות']];
+            return parts.map(function(p) {
+                return '<span class="cd-box"><b>' + String(p[0]).padStart(2, '0') + '</b><small>' + p[1] + '</small></span>';
+            }).join('');
+        }
+
+        // ===== אורך סרט / עונות ופרקים =====
+        var DURATIONS = {
+            "קפטן אמריקה: הנוקם הראשון": "124 דקות",
+            "קפטן מארוול": "124 דקות",
+            "איירון מן": "126 דקות",
+            "איירון מן 2": "124 דקות",
+            "תור": "115 דקות",
+            "הנוקמים": "143 דקות",
+            "איירון מן 3": "130 דקות",
+            "תור: העולם האפל": "112 דקות",
+            "קפטן אמריקה: חייל החורף": "136 דקות",
+            "שומרי הגלקסיה": "121 דקות",
+            "שומרי הגלקסיה חלק 2": "136 דקות",
+            "הנוקמים: עידן אולטרון": "141 דקות",
+            "אנטמן": "117 דקות",
+            "קפטן אמריקה: מלחמת האזרחים": "147 דקות",
+            "האלמנה השחורה": "134 דקות",
+            "הפנתר השחור": "134 דקות",
+            "ספיידרמן: השיבה הביתה": "133 דקות",
+            "דוקטור סטריינג׳": "115 דקות",
+            "תור: ראגנארוק": "130 דקות",
+            "אנטמן והצרעה": "118 דקות",
+            "הנוקמים: מלחמת האינסוף": "149 דקות",
+            "הנוקמים: סוף המשחק": "181 דקות",
+            "ספיידרמן: רחוק מהבית": "129 דקות",
+            "שאנג-צ׳י ואגדת עשר הטבעות": "132 דקות",
+            "ספיידרמן: אין דרך הביתה": "148 דקות",
+            "דוקטור סטריינג׳ בממדי הטירוף": "126 דקות",
+            "דדפול": "108 דקות",
+            "דדפול 2": "119 דקות",
+            "אקס־מן": "104 דקות",
+            "אקס־מן 2": "134 דקות",
+            "אקס־מן: המפלט האחרון": "104 דקות",
+            "דדפול & וולברין": "128 דקות",
+            "תור: אהבה ורעם": "119 דקות",
+            "הפנתר השחור: ואקנדה לנצח": "161 דקות",
+            "אנטמן והצרעה: קוונטומאניה": "124 דקות",
+            "שומרי הגלקסיה 3": "150 דקות",
+            "המארוולס": "105 דקות",
+            "קפטן אמריקה: עולם חדש מופלא": "118 דקות",
+            "ת'אנדרבולטס*": "127 דקות",
+            "הנוקמים: דומסדיי": "151 דקות",
+            "אקס־מן: ההתחלה": "132 דקות",
+            "אקס־מן: העתיד שהיה": "132 דקות",
+            "אקס־מן המקור: וולברין": "107 דקות",
+            "אקס־מן: אפוקליפסה": "144 דקות",
+            "אקס־מן: הפניקס האפלה": "113 דקות",
+            "וולברין": "126 דקות",
+            "המוטנטים החדשים": "94 דקות",
+            "לוגאן": "137 דקות",
+            "לוקי — עונה 1": "עונה 1 • 6 פרקים",
+            "לוקי — עונה 2": "עונה 2 • 6 פרקים",
+            "וונדה-ויז'ן": "עונה אחת • 9 פרקים",
+            "פלקון וחייל החורף": "עונה אחת • 6 פרקים",
+            "ויז'ן קווסט": "עונה אחת • 8 פרקים"
+        };
+        function durationText(m) {
+            // אורך שנשמר בפורמט הישן (שעות) מוצג בדקות
+            return (m.duration || DURATIONS[m.title] || '').replace(/^(שעה|שעתיים|3 שעות)(?: ו-(\d+) דק׳)?$/, function(all, h, min) {
+                return ({ 'שעה': 60, 'שעתיים': 120, '3 שעות': 180 }[h] + Number(min || 0)) + ' דקות';
+            });
+        }
+
+        // ===== רשימות: של המנהל (לכולם) ושל המשתמש (פרטיות) =====
+        var sharedLists = [];
+        var sharedLoaded = false;
+
+        function allLists() {
+            return sharedLists.map(function(l) { return Object.assign({ shared: true }, l); }).concat(customCategories);
+        }
+        function findList(key) { return allLists().find(function(l) { return l.key === key; }); }
+        function canEditList(list) { return !!list && (!list.shared || isAdminLoggedIn); }
+        function listHas(list, movie) {
+            return list.shared ? list.movies.some(function(x) { return x.title === movie.title; }) : list.titles.indexOf(movie.title) !== -1;
+        }
+        function movieSnapshot(m) {
+            var copy = Object.assign({}, m);
+            delete copy.id;
+            return copy;
+        }
+        function addToList(key, movies) {
+            var list = findList(key);
+            if (!canEditList(list)) return false;
+            if (!list.shared) {
+                movies.forEach(function(m) { if (list.titles.indexOf(m.title) === -1) list.titles.push(m.title); });
+                saveCategoriesListToStorage();
+                return true;
+            }
+            return publishShared(sharedLists.map(function(l) {
+                if (l.key !== key) return l;
+                var extra = movies.filter(function(m) { return !listHas(list, m); }).map(movieSnapshot);
+                return Object.assign({}, l, { movies: l.movies.concat(extra) });
+            }));
+        }
+        function removeFromList(key, title) {
+            var list = findList(key);
+            if (!canEditList(list)) return;
+            if (!list.shared) {
+                list.titles = list.titles.filter(function(t) { return t !== title; });
+                saveCategoriesListToStorage();
+                return;
+            }
+            publishShared(sharedLists.map(function(l) {
+                return l.key !== key ? l : Object.assign({}, l, { movies: l.movies.filter(function(x) { return x.title !== title; }) });
+            }));
+        }
+        function publishShared(lists) {
+            if (!sharedLoaded || !window.saveSharedToCloud) {
+                showToast('הרשימות המשותפות עוד לא נטענו. נסו שוב.', 'fas fa-exclamation-triangle text-red-400');
+                return false;
+            }
+            var previous = sharedLists;
+            setSharedLists(lists);
+            window.saveSharedToCloud(lists).catch(function(error) {
+                console.error(error);
+                setSharedLists(previous);
+                showToast('לא נשמר לכולם: בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+            });
+            return true;
+        }
+        // סרט שהמנהל הוסיף לרשימה ואין עדיין למשתמש
+        function addMissingSharedMovies() {
+            var added = false;
+            sharedLists.forEach(function(list) {
+                list.movies.forEach(function(x) {
+                    if (moviesData.concat(deletedMoviesBin).some(function(m) { return m.title === x.title; })) return;
+                    var id = Math.max.apply(null, [0].concat(moviesData.map(function(m) { return m.id; }))) + 1;
+                    moviesData.push(Object.assign({}, x, { id: id }));
+                    added = true;
+                });
+            });
+            if (added) saveMoviesListToStorage();
+        }
+        function refreshLists() {
+            if (currentCategory.indexOf('custom_') === 0 && !findList(currentCategory)) currentCategory = 'all';
+            renderDynamicCategoryTabs();
+            renderCategorySettingsList();
+            updateProgress();
+            renderMovies();
+        }
+        function setSharedLists(lists) {
+            sharedLists = lists;
+            addMissingSharedMovies();
+            refreshLists();
+        }
+        function receiveSharedLists(lists) {
+            sharedLoaded = !!lists;
+            setSharedLists(lists || []);
+        }
+        // רשימות ישנות (שהעבירו את הסרט לקטגוריה) הופכות לרשימות פרטיות
+        function migrateLists() {
+            var changed = false;
+            customCategories.forEach(function(list) {
+                if (list.titles) return;
+                list.titles = [];
+                moviesData.forEach(function(m) {
+                    if (m.cat !== list.key) return;
+                    list.titles.push(m.title);
+                    var original = defaultMoviesData.find(function(d) { return d.title === m.title; });
+                    m.cat = original ? original.cat : 'mcu';
+                });
+                changed = true;
+            });
+            return changed;
+        }
+
+        function escapeText(t) {
+            return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        }
+
+        function updateProgress() {
+            var released = moviesData.filter(function(m) { return !isUpcoming(m); });
+            var totalCount = released.length;
+            var watchedCount = released.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; }).length;
+            var percent = totalCount > 0 ? Math.round((watchedCount / totalCount) * 100) : 0;
+
+            var progressText = document.getElementById('progressText');
+            var progressBar = document.getElementById('progressBar');
+
+            if (progressText) {
+                progressText.textContent = watchedCount + " / " + totalCount + " (" + percent + "%)";
+            }
+            if (progressBar) {
+                progressBar.style.width = percent + "%";
+            }
+        }
+
+        function toggleWatched(movieId, event) {
+            if (event) event.stopPropagation();
+            var index = watchedMovies.indexOf(movieId);
+            if (index !== -1) {
+                watchedMovies.splice(index, 1);
+                showToast('הסרט הוסר מרשימת הנצפים', 'fas fa-undo text-slate-400');
+            } else {
+                watchedMovies.push(movieId);
+                showToast('הסרט סומן כנצפה!', 'fas fa-check-circle text-green-400');
+            }
+            saveWatchedListToStorage();
+            updateProgress();
+            renderMovies();
+
+            if (activeModalMovieId === movieId) {
+                updateModalWatchedButtonState();
+            }
+        }
+
+        function toggleModalWatched() {
+            if (activeModalMovieId !== null) {
+                toggleWatched(activeModalMovieId);
+            }
+        }
+
+        function updateModalWatchedButtonState() {
+            var btn = document.getElementById('modalWatchedBtn');
+            var text = document.getElementById('modalWatchedText');
+            if (!btn || !text || activeModalMovieId === null) return;
+
+            var isWatched = watchedMovies.indexOf(activeModalMovieId) !== -1;
+            if (isWatched) {
+                btn.className = 'w-full py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 border bg-green-500/20 text-green-400 border-green-500/40 hover:bg-green-500/30 transition';
+                text.textContent = 'נצפה (לחץ לביטול)';
+            } else {
+                btn.className = 'w-full py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 border bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white transition';
+                text.textContent = 'סמן כנצפה';
+            }
+        }
+
+        function deleteCurrentMovieFromModal() {
+            if (activeModalMovieId !== null) {
+                var idToDelete = activeModalMovieId;
+                closeModal();
+                deleteMovieById(idToDelete);
+            }
+        }
+
+        function renderMovies() {
+            var grid = document.getElementById('moviesGrid');
+            var emptyState = document.getElementById('emptyState');
+            var searchInput = document.getElementById('searchInput');
+            var customActionBar = document.getElementById('customCategoryActionBar');
+            var currentCustomTitleEl = document.getElementById('currentCustomCatTitle');
+            if (!grid) return;
+
+            var searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+            var openList = findList(currentCategory);
+            var isCustomCat = !!openList;
+            if (isCustomCat) {
+                var foundCat = openList;
+                var addButton = customActionBar && customActionBar.querySelector('button[onclick*="openAddMovieToCustomCategoryModal"]');
+                if (addButton) addButton.style.display = canEditList(openList) ? '' : 'none';
+                if (customActionBar) customActionBar.classList.remove('hidden');
+                if (currentCustomTitleEl && foundCat) currentCustomTitleEl.textContent = foundCat.name;
+            } else {
+                if (customActionBar) customActionBar.classList.add('hidden');
+            }
+
+            var filtered = moviesData.filter(function(m) {
+                // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
+                if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
+                var inView = openList ? listHas(openList, m) : m.cat === currentCategory;
+                if (currentCategory !== 'all' && currentCategory !== 'upcoming' && !inView) {
+                    return false;
+                }
+                if (showOnlyWatched && watchedMovies.indexOf(m.id) === -1) {
+                    return false;
+                }
+                if (searchQuery && m.title.toLowerCase().indexOf(searchQuery) === -1 && String(m.year).indexOf(searchQuery) === -1) {
+                    return false;
+                }
+                return true;
+            });
+
+            if (currentCategory === 'upcoming') {
+                filtered.sort(function(a, b) { return a.releaseDate.localeCompare(b.releaseDate); });
+            }
+
+            grid.innerHTML = '';
+
+            if (filtered.length === 0) {
+                if (emptyState) emptyState.classList.remove('hidden');
+                return;
+            } else {
+                if (emptyState) emptyState.classList.add('hidden');
+            }
+
+            filtered.forEach(function(movie) { grid.appendChild(buildMovieCard(movie, isCustomCat)); });
+        }
+
+        function buildMovieCard(movie, isCustomCat) {
+                var isWatched = watchedMovies.indexOf(movie.id) !== -1;
+                var card = document.createElement('div');
+                card.className = 'movie-card glass-panel rounded-2xl overflow-hidden shadow-xl flex flex-col justify-between cursor-pointer border border-slate-800 relative group';
+                card.onclick = function() { openModal(movie.id); };
+
+                var catObj = findList(movie.cat);
+                var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : 'MCU')));
+
+                card.innerHTML = `
+                    <div class="relative aspect-[2/3] overflow-hidden bg-slate-950">
+                        <img src="${movie.poster}" alt="${movie.title}" class="w-full h-full object-contain" onerror="window.handleImgError(this)">
+                        
+                        <div class="absolute top-2 right-2 flex flex-col gap-1 items-end">
+                            <span class="bg-slate-950/80 backdrop-blur-md text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md border border-slate-700/60 shadow">
+                                #${movie.id}
+                            </span>
+                        </div>
+
+                        <div class="absolute top-2 left-2 flex items-center gap-1">
+                            ${(isCustomCat ? canEditList(findList(currentCategory)) : isAdminLoggedIn) ? `
+                                <button onclick="event.stopPropagation(); window.deleteMovieById(${movie.id});" title="${isCustomCat ? 'הסר מרשימה זו' : 'מחק סרט'}"
+                                    class="w-8 h-8 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center transition shadow-md border border-red-500">
+                                    <i class="fas ${isCustomCat ? 'fa-minus' : 'fa-trash'} text-xs"></i>
+                                </button>
+                            ` : ''}
+                            <button ${isUpcoming(movie) ? 'hidden style="display:none"' : ''} onclick="window.toggleWatched(${movie.id}, event)" title="${isWatched ? 'סמן כלא נצפה' : 'סמן כנצפה'}"
+                                class="w-8 h-8 rounded-full flex items-center justify-center transition shadow-md border ${isWatched ? 'bg-green-500 text-slate-950 border-green-400' : 'bg-slate-900/80 backdrop-blur-md text-slate-400 hover:text-white border-slate-700'}">
+                                <i class="fas fa-check text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="p-3 flex flex-col justify-between flex-grow space-y-1">
+                        <div>
+                            <span class="text-[10px] font-semibold text-marvel-red block uppercase tracking-wider">${catLabel} • ${isUpcoming(movie) ? formatDate(movie.releaseDate) : movie.year}</span>
+                            ${durationText(movie) ? '<span class="duration text-[11px] text-slate-400 block mt-0.5">⏱ ' + durationText(movie).replace(/</g, '&lt;') + '</span>' : ''}
+                            ${isUpcoming(movie) ? '<div class="countdown" data-id="' + movie.id + '">' + countdownHtml(msLeft(movie)) + '</div>' : ''}
+                            <h3 class="text-xs sm:text-sm font-bold font-heading text-white line-clamp-1 mt-0.5" title="${movie.title}">${movie.title}</h3>
+                        </div>
+                    </div>
+                `;
+
+                return card;
+        }
+
+        // ===== טיימר וחגיגת יציאה =====
+        var celebration = null;
+
+        function closeCelebration() {
+            if (!celebration) return;
+            cancelAnimationFrame(celebration.frame);
+            celebration.overlay.remove();
+            celebration = null;
+        }
+
+        function startConfetti(canvas) {
+            var ctx = canvas.getContext('2d');
+            var colors = ['#e62429', '#fbbf24', '#22c55e', '#38bdf8', '#e879f9', '#ffffff'];
+            var pieces = [];
+            for (var i = 0; i < 180; i++) {
+                pieces.push({ x: Math.random(), y: Math.random() - 1, size: 6 + Math.random() * 8, speed: 0.002 + Math.random() * 0.004, spin: Math.random() * 6, color: colors[i % colors.length] });
+            }
+            (function draw() {
+                if (!celebration) return;
+                if (canvas.width !== innerWidth || canvas.height !== innerHeight) { canvas.width = innerWidth; canvas.height = innerHeight; }
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(function(p) {
+                    p.y += p.speed; p.spin += 0.1;
+                    if (p.y > 1.05) { p.y = -0.05; p.x = Math.random(); }
+                    ctx.save();
+                    ctx.translate(p.x * canvas.width + Math.sin(p.spin) * 12, p.y * canvas.height);
+                    ctx.rotate(p.spin);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+                    ctx.restore();
+                });
+                celebration.frame = requestAnimationFrame(draw);
+            })();
+        }
+
+        function showCelebration(movie) {
+            var overlay = document.createElement('div');
+            overlay.id = 'celebration';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:1000003;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px';
+            var title = document.createElement('div');
+            title.textContent = '🎉 הסרט יצא! 🎉';
+            title.style.cssText = 'color:#fff;font-size:28px;font-weight:800';
+
+            var card = buildMovieCard(movie, false);
+            card.onclick = null;
+            card.style.cssText = 'width:min(260px,70vw,40vh);cursor:default';
+            card.querySelectorAll('button, .countdown').forEach(function(el) { el.remove(); });
+
+            var close = document.createElement('button');
+            close.id = 'celebrationClose';
+            close.type = 'button';
+            close.textContent = '✕';
+            close.setAttribute('aria-label', 'סגירה');
+            close.style.cssText = 'position:absolute;top:16px;left:16px;width:44px;height:44px;border-radius:50%;border:1px solid #475569;background:#1e293b;color:#fff;font-size:20px;cursor:pointer;z-index:1';
+            close.onclick = function() {
+                var current = moviesData.find(function(m) { return m.id === movie.id; });
+                closeCelebration();
+                if (current) current.releaseSeen = true;
+                saveMoviesListToStorage();
+                updateProgress();
+                resetToHome();
+            };
+
+            var canvas = document.createElement('canvas');
+            canvas.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+            overlay.append(title, card, close, canvas);
+            document.body.appendChild(overlay);
+            celebration = { overlay: overlay, uid: currentUid, id: movie.id };
+            startConfetti(canvas);
+        }
+
+        setInterval(function() {
+            if (celebration && celebration.uid !== currentUid) closeCelebration();
+            document.querySelectorAll('.countdown').forEach(function(el) {
+                var movie = moviesData.find(function(m) { return m.id === Number(el.dataset.id); });
+                if (movie && movie.releaseDate) el.innerHTML = countdownHtml(msLeft(movie));
+            });
+            // רק אחרי התחברות, ורק חגיגה אחת בכל פעם
+            if (!currentUid || celebration || document.getElementById('phonePreview')) return;
+            var due = moviesData.find(function(m) { return isUpcoming(m) && msLeft(m) <= 0; });
+            if (due) showCelebration(due);
+        }, 500);
+
+        function openAddMovieModal() {
+            var modal = document.getElementById('addMovieModal');
+            var headerTitle = document.getElementById('addModalHeaderTitle');
+            var subTitle = document.getElementById('addModalSubTitle');
+            var submitBtn = document.getElementById('submitMovieBtn');
+            var icon = document.getElementById('addModalIcon');
+            var err = document.getElementById('addMovieError');
+            if (err) err.classList.add('hidden');
+
+            document.getElementById('editingMovieId').value = '';
+            document.getElementById('addTitle').value = '';
+            document.getElementById('addYear').value = '';
+            document.getElementById('addPoster').value = '';
+            document.getElementById('addPlot').value = '';
+            document.getElementById('addReleaseDate').value = '';
+            document.getElementById('addDuration').value = '';
+            document.getElementById('addPosition').value = moviesData.length + 1;
+            document.getElementById('addPosHint').textContent = 'הכנס מספר מ-1 עד ' + (moviesData.length + 1);
+
+            if (headerTitle) headerTitle.textContent = 'הוספת סרט/סדרה חדשה';
+            if (subTitle) subTitle.textContent = 'הכנס את פרטי הכותר והגדר את מיקומו ברשימה';
+            if (submitBtn) submitBtn.textContent = 'שמור סרט';
+            if (icon) icon.className = 'fas fa-plus text-lg';
+
+            populateCategoryDropdownOptions();
+
+            if (currentCategory === 'upcoming' && headerTitle) headerTitle.textContent = 'הוספת סרט עתידי';
+
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function openEditMovieModalFromDetails() {
+            if (activeModalMovieId === null) return;
+            var movie = moviesData.find(function(m) { return m.id === activeModalMovieId; });
+            if (!movie) return;
+
+            closeModal();
+
+            var modal = document.getElementById('addMovieModal');
+            var headerTitle = document.getElementById('addModalHeaderTitle');
+            var subTitle = document.getElementById('addModalSubTitle');
+            var submitBtn = document.getElementById('submitMovieBtn');
+            var icon = document.getElementById('addModalIcon');
+            var err = document.getElementById('addMovieError');
+            if (err) err.classList.add('hidden');
+
+            populateCategoryDropdownOptions();
+
+            document.getElementById('editingMovieId').value = movie.id;
+            document.getElementById('addTitle').value = movie.title;
+            document.getElementById('addYear').value = movie.year;
+            document.getElementById('addCategory').value = movie.cat;
+            document.getElementById('addPoster').value = movie.poster;
+            document.getElementById('addPlot').value = movie.plot;
+            document.getElementById('addReleaseDate').value = movie.releaseDate || '';
+            document.getElementById('addDuration').value = durationText(movie);
+            document.getElementById('addPosition').value = movie.id;
+            document.getElementById('addPosHint').textContent = 'מיקום נוכחי: #' + movie.id;
+
+            if (headerTitle) headerTitle.textContent = 'עריכת פרטי סרט';
+            if (subTitle) subTitle.textContent = 'עדכן את פוסטר הסרט, עלילתו או פרטיו';
+            if (submitBtn) submitBtn.textContent = 'עדכן סרט';
+            if (icon) icon.className = 'fas fa-edit text-lg';
+
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeAddMovieModal() {
+            var modal = document.getElementById('addMovieModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function submitSaveMovie() {
+            var editingIdVal = document.getElementById('editingMovieId').value;
+            var titleInput = document.getElementById('addTitle');
+            var yearInput = document.getElementById('addYear');
+            var catInput = document.getElementById('addCategory');
+            var posInput = document.getElementById('addPosition');
+            var posterInput = document.getElementById('addPoster');
+            var plotInput = document.getElementById('addPlot');
+            var err = document.getElementById('addMovieError');
+
+            if (!titleInput || !yearInput || !posInput) return;
+
+            var title = titleInput.value.trim();
+            var releaseDate = document.getElementById('addReleaseDate').value;
+            var year = releaseDate ? parseInt(releaseDate.slice(0, 4)) : parseInt(yearInput.value);
+            var cat = catInput ? catInput.value : 'mcu';
+            var pos = parseInt(posInput.value);
+            var poster = posterInput ? posterInput.value.trim() : '';
+            var plot = plotInput ? plotInput.value.trim() : '';
+
+            var needsDate = currentCategory === 'upcoming' && editingIdVal === '' && !(releaseDate > todayString());
+            if (needsDate) { showToast('לסרט עתידי צריך תאריך שעוד לא הגיע', 'fas fa-exclamation-triangle text-red-400'); return; }
+
+            if (!title || !year || isNaN(pos)) {
+                if (err) err.classList.remove('hidden');
+                return;
+            }
+
+            if (!poster) {
+                poster = 'https://placehold.co/400x600/1e293b/e62429?text=' + encodeURIComponent(title);
+            }
+
+            if (editingIdVal !== '') {
+                // Editing existing movie
+                var editId = parseInt(editingIdVal);
+                var movieIndex = moviesData.findIndex(function(m) { return m.id === editId; });
+                if (movieIndex !== -1) {
+                    var previousTitle = moviesData[movieIndex].title;
+                    moviesData[movieIndex].title = title;
+                    if (previousTitle !== title) {
+                        customCategories.forEach(function(l) { l.titles = l.titles.map(function(t) { return t === previousTitle ? title : t; }); });
+                        saveCategoriesListToStorage();
+                        if (sharedLists.some(function(l) { return l.movies.some(function(x) { return x.title === previousTitle; }); })) {
+                            publishShared(sharedLists.map(function(l) {
+                                return Object.assign({}, l, { movies: l.movies.map(function(x) { return x.title === previousTitle ? Object.assign({}, x, { title: title }) : x; }) });
+                            }));
+                        }
+                    }
+                    moviesData[movieIndex].year = year;
+                    moviesData[movieIndex].releaseDate = releaseDate;
+                    moviesData[movieIndex].duration = document.getElementById('addDuration').value.trim();
+                    if (releaseDate > todayString()) moviesData[movieIndex].releaseSeen = false;
+                    moviesData[movieIndex].cat = cat;
+                    moviesData[movieIndex].poster = poster;
+                    moviesData[movieIndex].plot = plot || 'תקציר העלילה יתעדכן בהמשך...';
+
+                    // Reposition if changed
+                    if (pos !== editId) {
+                        var removed = moviesData.splice(movieIndex, 1)[0];
+                        var targetPos = Math.max(0, Math.min(pos - 1, moviesData.length));
+                        moviesData.splice(targetPos, 0, removed);
+                        moviesData.forEach(function(m, idx) { m.id = idx + 1; });
+                    }
+
+                    showToast('הסרט עודכן בהצלחה!', 'fas fa-check-circle text-green-400');
+                }
+            } else {
+                // Creating new movie
+                var newId = moviesData.length > 0 ? Math.max.apply(null, moviesData.map(function(m) { return m.id; })) + 1 : 1;
+                var newMovie = {
+                    id: newId,
+                    title: title,
+                    year: year,
+                    releaseDate: releaseDate,
+                    duration: document.getElementById('addDuration').value.trim(),
+                    cat: cat,
+                    poster: poster,
+                    plot: plot || 'תקציר העלילה יתעדכן בהמשך...'
+                };
+
+                var targetPos = Math.max(0, Math.min(pos - 1, moviesData.length));
+                moviesData.splice(targetPos, 0, newMovie);
+                moviesData.forEach(function(m, idx) { m.id = idx + 1; });
+
+                showToast('הסרט נוצר והתווסף בהצלחה!', 'fas fa-check-circle text-green-400');
+            }
+
+            saveMoviesListToStorage();
+            closeAddMovieModal();
+            updateProgress();
+            renderMovies();
+        }
+
+        function submitAddNewMovieToCustomCategory() {
+            var titleInput = document.getElementById('custNewTitle');
+            var yearInput = document.getElementById('custNewYear');
+            var posInput = document.getElementById('custNewPos');
+            var posterInput = document.getElementById('custNewPoster');
+            var plotInput = document.getElementById('custNewPlot');
+            var err = document.getElementById('custNewError');
+
+            if (!titleInput || !yearInput || !posInput) return;
+
+            var title = titleInput.value.trim();
+            var year = parseInt(yearInput.value);
+            var pos = parseInt(posInput.value);
+            var poster = posterInput ? posterInput.value.trim() : '';
+            var plot = plotInput ? plotInput.value.trim() : '';
+
+            if (!title || !year || isNaN(pos)) {
+                if (err) err.classList.remove('hidden');
+                return;
+            }
+
+            if (!poster) {
+                poster = 'https://placehold.co/400x600/1e293b/e62429?text=' + encodeURIComponent(title);
+            }
+
+            var newId = moviesData.length > 0 ? Math.max.apply(null, moviesData.map(function(m) { return m.id; })) + 1 : 1;
+            var newMovie = {
+                id: newId,
+                title: title,
+                year: year,
+                cat: 'mcu',
+                poster: poster,
+                plot: plot || 'תקציר העלילה יתעדכן בהמשך...'
+            };
+
+            var targetPos = Math.max(0, Math.min(pos - 1, moviesData.length));
+            moviesData.splice(targetPos, 0, newMovie);
+            moviesData.forEach(function(m, idx) { m.id = idx + 1; });
+
+            saveMoviesListToStorage();
+            addToList(currentCategory, [newMovie]);
+            closeAddMovieToCustomCategoryModal();
+            updateProgress();
+            renderMovies();
+
+            showToast('הסרט החדש נוצר ונוסף לרשימה!', 'fas fa-plus-circle text-green-400');
+        }
+
+        // Window function assignments
+        window.resetToHome = resetToHome;
+        window.handleSearch = handleSearch;
+        window.toggleWatchedFilter = toggleWatchedFilter;
+        window.filterCategory = filterCategory;
+        window.openModal = openModal;
+        window.closeModal = closeModal;
+        window.toggleWatched = toggleWatched;
+        window.toggleModalWatched = toggleModalWatched;
+
+        window.deleteMovieById = deleteMovieById;
+        window.deleteCurrentMovieFromModal = deleteCurrentMovieFromModal;
+        window.openTrashBinModal = openTrashBinModal;
+        window.closeTrashBinModal = closeTrashBinModal;
+        window.restoreMovieFromTrash = restoreMovieFromTrash;
+        window.clearEntireTrashBin = clearEntireTrashBin;
+        window.openAddMovieModal = openAddMovieModal;
+        window.closeAddMovieModal = closeAddMovieModal;
+        window.openEditMovieModalFromDetails = openEditMovieModalFromDetails;
+        window.submitSaveMovie = submitSaveMovie;
+        window.toggleAdminState = toggleAdminState;
+        window.closeAdminModal = closeAdminModal;
+        window.submitAdminCode = submitAdminCode;
+        window.openAddCategoryModal = openAddCategoryModal;
+        window.closeAddCategoryModal = closeAddCategoryModal;
+        window.submitCreateCategory = submitCreateCategory;
+        window.openCategorySettingsModal = openCategorySettingsModal;
+        window.closeCategorySettingsModal = closeCategorySettingsModal;
+        window.saveCategoryEdit = saveCategoryEdit;
+        window.deleteCustomCategory = deleteCustomCategory;
+        window.openAddMovieToCustomCategoryModal = openAddMovieToCustomCategoryModal;
+        window.closeAddMovieToCustomCategoryModal = closeAddMovieToCustomCategoryModal;
+        window.switchCustomAddTab = switchCustomAddTab;
+        window.toggleMovieMultiSelection = toggleMovieMultiSelection;
+        window.submitAssignExistingMovieToCustomCategory = submitAssignExistingMovieToCustomCategory;
+        window.submitAddNewMovieToCustomCategory = submitAddNewMovieToCustomCategory;
+
+        // Initialization
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSavedData();
+            populateCategoryDropdownOptions();
+            renderDynamicCategoryTabs();
+            updateAdminUIState();
+            updateProgress();
+            renderMovies();
+            loadPosters();
+        });
+    </script>
+    <!-- תוספת התחברות ויצירת חשבון בלבד; שאר האתר נשאר ללא שינוי -->
+    <style>
+        /* מסך החשבון משתמש באותה שפה חזותית של האתר: רקע כהה, אדום מארוול וכרטיס פשוט */
+        #accountGate { position:fixed; inset:0; z-index:999999; display:flex; align-items:center; justify-content:center; padding:20px; overflow-y:auto; background:#000; }
+        #accountGate .account-box { position:relative; overflow:hidden; width:min(410px,100%); padding:30px 27px 24px; border-radius:14px; background:#171719; border:1px solid #343438; border-top:4px solid #e62429; box-shadow:0 18px 55px rgba(0,0,0,.6); text-align:center; }
+        #accountGate .account-box:before { content:none; }
+        #accountGate .account-brand { display:block; margin:0 0 18px; padding:0; border:0; border-radius:0; background:transparent; color:#e62429; font-family:Arial,sans-serif; font-weight:900; letter-spacing:3px; font-size:17px; box-shadow:none; }
+        #accountGate .account-subtitle { color:#bdbdc2; margin-bottom:20px; line-height:1.65; font-size:14px; }
+        #accountGate input { width:100%; box-sizing:border-box; margin-top:12px; padding:14px 15px; border-radius:10px; color:#f8fafc; background:rgba(15,23,42,.92); border:1px solid #475569; outline:none; direction:ltr; text-align:left; transition:border-color .2s,box-shadow .2s; }
+        #accountGate input::placeholder { color:#94a3b8; }
+        #accountGate input:focus { border-color:#e62429; box-shadow:0 0 0 3px rgba(230,36,41,.18); }
+        #accountGate button { width:100%; margin-top:11px; padding:12px 14px; border:1px solid transparent; border-radius:10px; font-weight:800; cursor:pointer; transition:transform .18s,filter .18s,background .18s; }
+        #accountGate button:hover { transform:translateY(-1px); filter:brightness(1.08); }
+        #accountGate .account-primary { background:linear-gradient(135deg,#f02b31,#b9141a); color:#fff; box-shadow:0 7px 20px rgba(230,36,41,.22); }
+        #accountGate .account-secondary { background:rgba(51,65,85,.58); color:#e2e8f0; border-color:rgba(148,163,184,.2); }
+        #accountGate .account-message { min-height:24px; margin-top:14px; color:#fecaca; font-size:14px; }
+        #accountUserBar { position:relative; z-index:99990; display:none; align-items:center; gap:8px; font-size:14px; direction:rtl; flex-shrink:0; }
+        #accountProfileToggle { display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; color:#fff; background:linear-gradient(145deg,#242428,#111113); border:2px solid #e62429; border-radius:50%; font-weight:800; cursor:pointer; box-shadow:0 3px 14px #0008, inset 0 0 0 2px rgba(230,36,41,.12); transition:transform .2s, box-shadow .2s, background .2s; }
+        #accountProfileToggle:hover { transform:translateY(-2px); background:#252529; box-shadow:0 5px 18px #e6242944; }
+        #accountProfileToggle .profile-icon { display:inline-flex; align-items:center; justify-content:center; font-size:19px; }
+        #accountProfileToggle .profile-label, #accountProfileToggle .profile-chevron { display:none; }
+        #accountProfileModal { display:none; position:fixed; inset:0; z-index:1000000; align-items:center; justify-content:center; padding:18px; background:rgba(0,0,0,.88); }
+        #accountProfileModal.open { display:flex; }
+        #accountProfileModal .profile-card { width:min(430px,100%); padding:28px 24px 24px; border-radius:16px; background:#171719; border:1px solid #3b3b40; border-top:4px solid #e62429; box-shadow:0 20px 65px #000c; text-align:center; position:relative; }
+        #accountProfileModal .profile-avatar-preview { width:112px; height:112px; margin:18px auto 14px; border-radius:50%; border:3px solid #e62429; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#242428; color:#fff; font-size:42px; box-shadow:0 0 22px #e6242933; }
+        #accountProfileModal .profile-avatar-preview img { width:100%; height:100%; object-fit:cover; }
+        #accountProfileModal .profile-email { margin:0 auto 18px; direction:ltr; overflow-wrap:anywhere; color:#cbd5e1; font-size:14px; }
+        #accountProfileModal .profile-action { width:100%; margin-top:10px; padding:11px 14px; border-radius:9px; font-weight:800; cursor:pointer; color:white; background:#262629; border:1px solid #414146; }
+        #accountProfileModal .profile-action.primary { background:#e62429; border-color:#e62429; }
+        #accountProfileModal .profile-action.danger { color:#fecaca; border-color:#7f1d1d; }
+        #accountProfileClose { position:absolute; left:13px; top:10px; width:34px; height:34px; border:0; border-radius:50%; background:#2b2b2f; color:white; font-size:22px; cursor:pointer; }
+        #accountAvatarFile { display:none; }
+        @media(max-width:480px) { #accountGate .account-box { padding:30px 20px 22px; } }
+    </style>
+    <div id="accountGate" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+        <div class="account-box">
+            <div class="account-brand" aria-hidden="true">MARVEL</div>
+            <h2 id="accountTitle" style="font-size:25px;font-weight:900;margin-bottom:8px;color:#fff">כניסה לחשבון או הצטרפות</h2>
+            <p class="account-subtitle">התחברו כדי להמשיך במסע שלכם ביקום הקולנועי של מארוול,<br>או צרו חשבון חדש והתחילו לעקוב אחר ההתקדמות שלכם.</p>
+            <form id="accountForm">
+                <input id="accountEmail" type="email" autocomplete="email" placeholder="כתובת אימייל" required>
+                <input id="accountPassword" type="password" autocomplete="current-password" placeholder="סיסמה (לפחות 6 תווים)" minlength="6" required>
+                <button class="account-primary" id="accountSubmit" type="submit">התחברות</button>
+            </form>
+            <button class="account-secondary" id="accountCreate" type="button">יצירת חשבון חדש</button>
+            <button class="account-secondary" id="accountReset" type="button">איפוס סיסמה</button>
+            <div id="accountMessage" class="account-message" aria-live="polite"></div>
+        </div>
+    </div>
+    <div id="accountProfileModal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+        <div class="profile-card">
+            <button id="accountProfileClose" type="button" aria-label="סגירה">×</button>
+            <h2 id="profileModalTitle" style="font-size:25px;font-weight:900;color:#fff">הפרופיל שלי</h2>
+            <div id="accountAvatarPreview" class="profile-avatar-preview"><i class="fas fa-user" aria-hidden="true"></i></div>
+            <p style="color:#bdbdc2;margin-bottom:6px">תמונת הפרופיל שלך</p>
+            <p id="accountProfileEmail" class="profile-email"></p>
+            <input id="accountAvatarFile" type="file" accept="image/*">
+            <button id="accountChooseAvatar" type="button" class="profile-action primary"><i class="fas fa-image"></i> בחירת תמונה מהמכשיר</button>
+            <button id="accountRemoveAvatar" type="button" class="profile-action">הסרת תמונת פרופיל</button>
+            <button id="accountSignOut" type="button" class="profile-action danger"><i class="fas fa-right-from-bracket"></i> התנתקות מהחשבון</button>
+            <p style="color:#9ca3af;font-size:12px;margin-top:14px">התמונה נשמרת בדפדפן במכשיר הזה.</p>
+        </div>
+    </div>
+    <script>
+        // אם שירות ההתחברות לא נטען, מציגים הסבר במקום כפתורים שלא מגיבים
+        (function () {
+            function explain(event) {
+                if (window.accountReady) return;
+                event.preventDefault();
+                document.getElementById('accountMessage').textContent = 'שירות ההתחברות (Firebase) לא נטען. בדקו את החיבור לאינטרנט, ופתחו את האתר בדפדפן רגיל כמו Chrome ולא בתצוגה מקדימה.';
+            }
+            document.getElementById('accountForm').addEventListener('submit', explain);
+            document.getElementById('accountCreate').addEventListener('click', explain);
+            document.getElementById('accountReset').addEventListener('click', explain);
+        })();
+    </script>
+    <script type="module">
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+        import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBBQ9VTwLIqGemnD1fcd3kV8hTVlAASZXY",
+            authDomain: "marvel-tracker-d0f40.firebaseapp.com",
+            projectId: "marvel-tracker-d0f40",
+            storageBucket: "marvel-tracker-d0f40.firebasestorage.app",
+            messagingSenderId: "410364353326",
+            appId: "1:410364353326:web:20bf5ba558447b402e38bf"
+        };
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        // אם הדפדפן חוסם שמירה בסוג אחד, עוברים לסוג הבא
+        const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence] });
+        const gate = document.getElementById('accountGate');
+        const form = document.getElementById('accountForm');
+        const emailInput = document.getElementById('accountEmail');
+        const passwordInput = document.getElementById('accountPassword');
+        const message = document.getElementById('accountMessage');
+        const submitButton = document.getElementById('accountSubmit');
+        let busy = false;
+
+        function showAccountMessage(text, good = false) {
+            message.textContent = text;
+            message.style.color = good ? '#86efac' : '#fecaca';
+        }
+        function explainAuthError(error) {
+            const code = error && error.code ? error.code : '';
+            const messages = {
+                'auth/invalid-email': 'כתובת האימייל אינה תקינה.',
+                'auth/missing-password': 'צריך להזין סיסמה.',
+                'auth/weak-password': 'הסיסמה צריכה להכיל לפחות 6 תווים.',
+                'auth/email-already-in-use': 'כבר קיים חשבון עם האימייל הזה. נסו להתחבר.',
+                'auth/invalid-credential': 'האימייל או הסיסמה שגויים.',
+                'auth/user-not-found': 'לא נמצא חשבון עם האימייל הזה.',
+                'auth/wrong-password': 'הסיסמה שגויה.',
+                'auth/too-many-requests': 'יותר מדי ניסיונות. נסו שוב מאוחר יותר.',
+                'auth/network-request-failed': 'בעיית חיבור לאינטרנט. בדקו את החיבור ונסו שוב.',
+                'auth/operation-not-allowed': 'התחברות באימייל וסיסמה אינה מופעלת ב-Firebase. יש להפעיל אותה בהגדרות Authentication.'
+            };
+            return messages[code] || 'הפעולה נכשלה. בדקו את הפרטים ונסו שוב.';
+        }
+        const createButton = document.getElementById('accountCreate');
+        async function runAccountAction(action, waitText, successText) {
+            if (busy) return;
+            const email = emailInput.value.trim();
+            const password = passwordInput.value;
+            if (!email || !password) { showAccountMessage('הזינו אימייל וסיסמה.'); return; }
+            if (password.length < 6) { showAccountMessage('הסיסמה צריכה להכיל לפחות 6 תווים.'); return; }
+            busy = true;
+            showAccountMessage(waitText, true);
+            let timer;
+            try {
+                const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject({ code: 'timeout' }), 15000); });
+                await Promise.race([action(auth, email, password), timeout]);
+                showAccountMessage(successText, true);
+            } catch (error) {
+                console.error(error);
+                const code = (error && (error.code || error.message)) || 'unknown';
+                showAccountMessage(explainAuthError(error) + ' (' + code + ')');
+            } finally {
+                clearTimeout(timer);
+                busy = false;
+            }
+        }
+        const login = (event) => { event.preventDefault(); runAccountAction(signInWithEmailAndPassword, 'מתחבר...', 'התחברת בהצלחה!'); };
+        submitButton.addEventListener('click', login);
+        form.addEventListener('submit', login);
+        createButton.addEventListener('click', () => runAccountAction(createUserWithEmailAndPassword, 'יוצר חשבון...', 'החשבון נוצר בהצלחה!'));
+        document.getElementById('accountReset').addEventListener('click', async () => {
+            if (!emailInput.value.trim()) {
+                showAccountMessage('הזינו את כתובת האימייל כדי לקבל קישור לאיפוס סיסמה.');
+                return;
+            }
+            try {
+                await sendPasswordResetEmail(auth, emailInput.value.trim());
+                showAccountMessage('אם הכתובת רשומה, נשלח אליה קישור לאיפוס הסיסמה.', true);
+            } catch (error) { showAccountMessage(explainAuthError(error)); }
+        });
+        const profileToggle = document.getElementById('accountProfileToggle');
+        const profileModal = document.getElementById('accountProfileModal');
+        const avatarPreview = document.getElementById('accountAvatarPreview');
+        const avatarFile = document.getElementById('accountAvatarFile');
+        let activeUser = null;
+        function avatarStorageKey(user) { return 'marvel-profile-avatar:' + encodeURIComponent(user.email || user.uid); }
+        function renderAvatar(dataUrl) {
+            if (dataUrl) {
+                avatarPreview.innerHTML = '';
+                const img = document.createElement('img'); img.src = dataUrl; img.alt = 'תמונת פרופיל'; avatarPreview.appendChild(img);
+                profileToggle.innerHTML = '<img src="' + dataUrl + '" alt="תמונת הפרופיל" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';
+            } else {
+                avatarPreview.innerHTML = '<i class="fas fa-user" aria-hidden="true"></i>';
+                profileToggle.innerHTML = '<span class="profile-icon" aria-hidden="true"><i class="fas fa-user"></i></span>';
+            }
+        }
+        function loadAvatar(user) {
+            let saved = null;
+            try { saved = localStorage.getItem(avatarStorageKey(user)); } catch (_) {}
+            renderAvatar(saved);
+        }
+        profileToggle.addEventListener('click', () => {
+            if (!activeUser) return;
+            document.getElementById('accountProfileEmail').textContent = activeUser.email || '';
+            loadAvatar(activeUser);
+            profileModal.classList.add('open');
+            profileToggle.setAttribute('aria-expanded', 'true');
+        });
+        function closeProfileModal() { profileModal.classList.remove('open'); profileToggle.setAttribute('aria-expanded', 'false'); }
+        document.getElementById('accountProfileClose').addEventListener('click', closeProfileModal);
+        profileModal.addEventListener('click', (event) => { if (event.target === profileModal) closeProfileModal(); });
+        document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeProfileModal(); });
+        document.getElementById('accountChooseAvatar').addEventListener('click', () => avatarFile.click());
+        avatarFile.addEventListener('change', () => {
+            const file = avatarFile.files && avatarFile.files[0];
+            if (!file || !activeUser) return;
+            if (!file.type.startsWith('image/')) { alert('יש לבחור קובץ תמונה.'); avatarFile.value = ''; return; }
+            if (file.size > 5 * 1024 * 1024) { alert('התמונה גדולה מדי. יש לבחור תמונה עד 5MB.'); avatarFile.value = ''; return; }
+            const reader = new FileReader();
+            reader.onload = () => {
+                try { localStorage.setItem(avatarStorageKey(activeUser), reader.result); renderAvatar(reader.result); }
+                catch (_) { alert('לא ניתן לשמור את התמונה בדפדפן. נסו תמונה קטנה יותר.'); }
+            };
+            reader.readAsDataURL(file);
+        });
+        document.getElementById('accountRemoveAvatar').addEventListener('click', () => {
+            if (!activeUser) return;
+            try { localStorage.removeItem(avatarStorageKey(activeUser)); } catch (_) {}
+            avatarFile.value = ''; renderAvatar(null);
+        });
+        document.getElementById('accountSignOut').addEventListener('click', async () => {
+            closeProfileModal();
+            if (saveTimer && activeUser) await pushNow(activeUser.uid);
+            try { await signOut(auth); } catch (error) { console.error(error); }
+        });
+        window.accountReady = true;
+        // ===== סנכרון הנתונים של כל חשבון עם Firestore =====
+        let loadNumber = 0, cloudReady = false, keepUnsynced = false, saveTimer = null;
+        const userDoc = (uid) => doc(db, 'users', uid);
+        const unsyncedKey = (uid) => 'mcu_unsynced:' + uid;
+        function withTimeout(promise) {
+            return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject({ code: 'timeout' }), 10000))]);
+        }
+        function syncProblem(error) {
+            console.error(error);
+            window.showToast('השינויים נשמרים רק במכשיר הזה (' + ((error && error.code) || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+        }
+        async function pushNow(uid) {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            const json = JSON.stringify(window.collectData());
+            try {
+                await withTimeout(setDoc(userDoc(uid), { data: json, updated: Date.now() }));
+                if (json === JSON.stringify(window.collectData())) localStorage.removeItem(unsyncedKey(uid));
+            } catch (error) { syncProblem(error); }
+        }
+        function dataChanged() {
+            const uid = activeUser && activeUser.uid;
+            if (!uid) return;
+            if (keepUnsynced) localStorage.setItem(unsyncedKey(uid), '1');
+            if (!cloudReady) return;
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => pushNow(uid), 600);
+        }
+        // רשימות המנהל: מסמך אחד שכולם קוראים ורק המנהל כותב
+        const sharedDoc = doc(db, 'shared', 'lists');
+        let stopShared = null;
+        window.saveSharedToCloud = (lists) => setDoc(sharedDoc, { data: JSON.stringify(lists), updated: Date.now() });
+        function watchSharedLists() {
+            stopShared = onSnapshot(sharedDoc,
+                (snapshot) => window.receiveSharedLists(snapshot.exists() ? JSON.parse(snapshot.data().data) : []),
+                (error) => { console.error(error); window.showToast('רשימות המנהל לא נטענו (' + error.code + ')', 'fas fa-exclamation-triangle text-red-400'); });
+        }
+        onAuthStateChanged(auth, async (user) => {
+            if (stopShared) { stopShared(); stopShared = null; }
+            window.receiveSharedLists(null);
+            const number = ++loadNumber;
+            activeUser = user;
+            clearTimeout(saveTimer);
+            window.onDataChanged = null;
+            cloudReady = false;
+            closeProfileModal();
+            const bar = document.getElementById('accountUserBar');
+            gate.style.display = 'flex';
+            bar.style.display = 'none';
+            if (!user) { window.showUserData(null, null); renderAvatar(null); return; }
+
+            showAccountMessage('טוען את הנתונים שלך...', true);
+            const local = window.readLocalData(user.uid);
+            let cloud = null, failure = null;
+            try {
+                const snapshot = await withTimeout(getDoc(userDoc(user.uid)));
+                if (snapshot.exists()) cloud = JSON.parse(snapshot.data().data);
+            } catch (error) { failure = error; }
+            if (number !== loadNumber) return;
+
+            const unsynced = local && localStorage.getItem(unsyncedKey(user.uid));
+            let data = local;
+            if (!failure) data = unsynced ? local : (cloud || local || window.takeLegacyData());
+            window.showUserData(user.uid, data);
+            cloudReady = !failure;
+            keepUnsynced = !failure || local !== null;
+            window.onDataChanged = dataChanged;
+
+            gate.style.display = 'none';
+            bar.style.display = 'flex';
+            message.textContent = '';
+            loadAvatar(user);
+            window.loadPosters();
+            watchSharedLists();
+            if (failure) syncProblem(failure);
+            else if (!cloud || unsynced) dataChanged();
+        });
+    </script>
+
+
+    <!-- כפתור מעבר בין תצוגת טלפון לתצוגת מחשב -->
+    <style>
+        #viewToggle { flex-shrink:0; width:36px; height:36px; padding:0; border-radius:50%; border:1px solid #475569; background:#1e293b; font-size:16px; line-height:1; cursor:pointer; }
+        #viewToggle:hover { border-color:#e62429; }
+        #previewClose { position:absolute; top:10px; left:10px; width:36px; height:36px; border-radius:50%; border:1px solid #475569; background:#1e293b; color:#fff; cursor:pointer; }
+        #phonePreview { position:fixed; inset:0; z-index:1000001; display:flex; align-items:center; justify-content:center; background:#000; }
+        #phonePreview iframe { width:390px; height:min(844px, calc(100vh - 40px)); max-width:100%; border:10px solid #2b2b2f; border-radius:36px; background:#0b0f19; }
+        @media (max-width:640px) {
+            #viewToggle { position:absolute; top:10px; left:10px; }
+            header > div { height:auto !important; flex-wrap:wrap; justify-content:center !important; padding-top:10px; padding-bottom:10px; }
+        }
+    </style>
+    <script>
+        (function () {
+            var button = document.getElementById('viewToggle');
+            var viewport = document.querySelector('meta[name="viewport"]');
+            var originalViewport = viewport.content;
+            var insidePreview = window.name === 'phonePreview' && window.parent !== window;
+            var isPhone = Math.min(screen.width, screen.height) < 600;
+            var forcedDesktop = false;
+            var preview = null;
+
+            function setLabel(showDesktop) {
+                button.textContent = showDesktop ? '🖥️' : '📱';
+                button.title = showDesktop ? 'תצוגת מחשב' : 'תצוגת טלפון';
+                button.setAttribute('aria-label', button.title);
+            }
+
+            function closePreview() {
+                if (!preview) return;
+                preview.remove();
+                preview = null;
+                document.body.style.overflow = '';
+                // טוען מחדש שינויים שנעשו בתוך תצוגת הטלפון
+                loadSavedData();
+                renderDynamicCategoryTabs();
+                updateProgress();
+                renderMovies();
+            }
+
+            function openPreview() {
+                preview = document.createElement('div');
+                preview.id = 'phonePreview';
+                var frame = document.createElement('iframe');
+                frame.name = 'phonePreview';
+                frame.title = 'תצוגת טלפון';
+                frame.src = location.href;
+                preview.appendChild(frame);
+                document.body.appendChild(preview);
+                document.body.style.overflow = 'hidden';
+                var close = document.createElement('button');
+                close.id = 'previewClose';
+                close.type = 'button';
+                close.textContent = '✕';
+                close.title = 'חזרה לתצוגת מחשב';
+                close.addEventListener('click', closePreview);
+                preview.appendChild(close);
+            }
+
+            button.addEventListener('click', function () {
+                if (insidePreview) {
+                    window.parent.postMessage('closePhonePreview', '*');
+                } else if (isPhone) {
+                    forcedDesktop = !forcedDesktop;
+                    viewport.content = forcedDesktop ? 'width=1280' : originalViewport;
+                    setLabel(forcedDesktop === false);
+                } else {
+                    openPreview();
+                }
+            });
+
+            window.addEventListener('message', function (event) {
+                if (preview && event.data === 'closePhonePreview' && event.source === preview.querySelector('iframe').contentWindow) closePreview();
+            });
+
+            setLabel(insidePreview || isPhone);
+        })();
+    </script>
+</body>
+</html>
