@@ -1717,6 +1717,40 @@
             if (inbox && !(isOwner && isAdminLoggedIn)) inbox.remove();
         }
 
+        // תמונה מתקבלת רק כנתוני תמונה, לא כל טקסט
+        function isImageData(value) {
+            return typeof value === 'string' && /^data:image\/[a-z+]+;base64,[A-Za-z0-9+\/=]+$/.test(value);
+        }
+
+        function showUserProfile(u, parent) {
+            var view = document.createElement('div');
+            view.id = 'userProfileView';
+            view.style.cssText = 'position:fixed;inset:0;z-index:1000002;background:rgba(0,0,0,.9);display:flex;padding:16px;overflow-y:auto';
+            var card = document.createElement('div');
+            card.style.cssText = 'margin:auto;width:100%;max-width:380px;box-sizing:border-box;text-align:center;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:24px;color:#fff';
+            var photo = document.createElement(isImageData(u.avatar) ? 'img' : 'div');
+            photo.style.cssText = 'width:150px;height:150px;border-radius:50%;border:3px solid #e62429;object-fit:cover;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:60px';
+            if (isImageData(u.avatar)) { photo.src = u.avatar; photo.alt = 'תמונת פרופיל'; } else photo.textContent = '👤';
+            card.appendChild(photo);
+            [[u.name || 'ללא שם', 'font-size:26px;font-weight:900'],
+             [u.email, 'direction:ltr;font-size:16px;color:#cbd5e1;overflow-wrap:anywhere;margin:6px 0 14px'],
+             ['כניסה אחרונה: ' + new Date(u.lastSeen).toLocaleString('he-IL'), 'font-size:16px;font-weight:700'],
+             ['מספר כניסות: ' + (u.logins || [u.lastSeen]).length, 'font-size:16px;font-weight:700;margin-bottom:16px']].forEach(function(part) {
+                var line = document.createElement('div');
+                line.textContent = part[0];
+                line.style.cssText = part[1];
+                card.appendChild(line);
+            });
+            var close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = 'סגירה';
+            close.style.cssText = 'width:100%;padding:12px;border-radius:10px;background:#e62429;color:#fff;font-weight:800';
+            close.onclick = function() { view.remove(); };
+            card.appendChild(close);
+            view.appendChild(card);
+            parent.appendChild(view); // נסגר יחד עם חלון המשתמשים
+        }
+
         function openUsersModal() {
             if (!isOwner || !isAdminLoggedIn || !window.loadUsers) return;
             var old = document.getElementById('usersModal');
@@ -1753,16 +1787,24 @@
                     history.style.cssText = 'margin-top:6px';
                     var summary = document.createElement('summary');
                     summary.textContent = 'היסטוריית כניסות (' + times.length + ')';
-                    summary.style.cssText = 'cursor:pointer;color:#fbbf24;font-size:13px';
+                    summary.style.cssText = 'cursor:pointer;color:#fbbf24;font-size:17px;font-weight:800;padding:6px 0';
                     var list = document.createElement('div');
-                    list.style.cssText = 'max-height:220px;overflow-y:auto;color:#94a3b8;font-size:12px;margin-top:4px';
+                    list.style.cssText = 'max-height:300px;overflow-y:auto;margin-top:4px';
                     times.forEach(function(time) {
                         var item = document.createElement('div');
                         item.textContent = new Date(time).toLocaleString('he-IL');
+                        item.style.cssText = 'color:#fff;font-size:17px;font-weight:700;padding:8px 4px;border-bottom:1px solid #1e293b';
                         list.appendChild(item);
                     });
                     history.appendChild(summary);
                     history.appendChild(list);
+                    var view = document.createElement('button');
+                    view.type = 'button';
+                    view.className = 'view-profile';
+                    view.textContent = '👤 צפייה בפרופיל';
+                    view.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;background:#1e293b;color:#fff;font-size:15px;font-weight:800';
+                    view.onclick = function() { showUserProfile(u, modal); };
+                    row.appendChild(view);
                     row.appendChild(history);
                     modal.querySelector('#usersList').appendChild(row);
                 });
@@ -2695,7 +2737,7 @@
             <button id="accountChooseAvatar" type="button" class="profile-action primary"><i class="fas fa-image"></i> בחירת תמונה מהמכשיר</button>
             <button id="accountRemoveAvatar" type="button" class="profile-action">הסרת תמונת פרופיל</button>
             <button id="accountSignOut" type="button" class="profile-action danger"><i class="fas fa-right-from-bracket"></i> התנתקות מהחשבון</button>
-            <p style="color:#9ca3af;font-size:12px;margin-top:14px">התמונה נשמרת בדפדפן במכשיר הזה.</p>
+            <p style="color:#9ca3af;font-size:12px;margin-top:14px">התמונה נשמרת בחשבון שלך, ומנהל האתר יכול לראות אותה.</p>
         </div>
     </div>
     <script>
@@ -2833,8 +2875,13 @@
             if (file.size > 5 * 1024 * 1024) { alert('התמונה גדולה מדי. יש לבחור תמונה עד 5MB.'); avatarFile.value = ''; return; }
             const reader = new FileReader();
             reader.onload = () => {
-                try { localStorage.setItem(avatarStorageKey(activeUser), reader.result); renderAvatar(reader.result); }
-                catch (_) { alert('לא ניתן לשמור את התמונה בדפדפן. נסו תמונה קטנה יותר.'); }
+                const user = activeUser;
+                shrinkImage(reader.result).then((small) => {
+                    if (activeUser !== user) return;
+                    try { localStorage.setItem(avatarStorageKey(user), small); } catch (_) {}
+                    renderAvatar(small);
+                    saveAvatar(user, small);
+                }).catch(() => alert('לא הצלחנו לקרוא את התמונה. נסו תמונה אחרת.'));
             };
             reader.readAsDataURL(file);
         });
@@ -2842,12 +2889,44 @@
             if (!activeUser) return;
             try { localStorage.removeItem(avatarStorageKey(activeUser)); } catch (_) {}
             avatarFile.value = ''; renderAvatar(null);
+            saveAvatar(activeUser, '');
         });
         document.getElementById('accountSignOut').addEventListener('click', async () => {
             closeProfileModal();
             if (saveTimer && activeUser) await pushNow(activeUser.uid);
             try { await signOut(auth); } catch (error) { console.error(error); }
         });
+        // תמונה מוקטנת (200 פיקסלים) כדי שאפשר לשמור אותה ב-Firebase
+        function shrinkImage(dataUrl) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const size = Math.min(img.width, img.height);
+                    const canvas = document.createElement('canvas');
+                    canvas.width = canvas.height = 200;
+                    canvas.getContext('2d').drawImage(img, (img.width - size) / 2, (img.height - size) / 2, size, size, 0, 0, 200, 200);
+                    resolve(canvas.toDataURL('image/jpeg', 0.8));
+                };
+                img.onerror = reject;
+                img.src = dataUrl;
+            });
+        }
+        async function saveAvatar(user, avatar) {
+            try { await setDoc(doc(db, 'profiles', user.uid), { email: user.email, avatar }, { merge: true }); }
+            catch (error) { window.showToast('התמונה לא נשמרה בחשבון (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+        }
+        // התמונה בחשבון היא הקובעת. תמונה ישנה שנשמרה רק במכשיר עולה פעם אחת
+        async function syncAvatar(user, cloudAvatar) {
+            let local = null;
+            try { local = localStorage.getItem(avatarStorageKey(user)); } catch (_) {}
+            if (typeof cloudAvatar === 'string') {
+                try { cloudAvatar ? localStorage.setItem(avatarStorageKey(user), cloudAvatar) : localStorage.removeItem(avatarStorageKey(user)); } catch (_) {}
+                renderAvatar(isImageData(cloudAvatar) ? cloudAvatar : null);
+            } else if (local) {
+                const small = await shrinkImage(local);
+                await saveAvatar(user, small);
+            }
+        }
         window.accountReady = true;
         // ===== דף איפוס סיסמה (נפתח מהקישור שבמייל) =====
         auth.languageCode = 'he'; // מייל האיפוס נשלח בעברית
@@ -3017,7 +3096,7 @@
                 if (!history.length || now - Math.max(...history) > 60000 || !old.logins) {
                     await setDoc(profileDoc(user.uid), { email: user.email, logins: arrayUnion(...(old.logins ? [now] : [...history, now])) }, { merge: true });
                 }
-                if (activeUser && activeUser.uid === user.uid) showSavedName(name || old.name || '');
+                if (activeUser && activeUser.uid === user.uid) { showSavedName(name || old.name || ''); await syncAvatar(user, old.avatar); }
             } catch (error) { console.error(error); }
         }
         nameButton.addEventListener('click', async () => {
