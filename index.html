@@ -3506,7 +3506,7 @@
         }
         // ===== צ'אט פרטי =====
         // directory: שם ותמונה בלבד, גלוי לכל המשתמשים. chats: רק שני המשתתפים יכולים לקרוא
-        let stopChats = null, stopMessages = null, myChats = {}, openPeer = null, people = [];
+        let chatSearchText = '', stopChats = null, stopMessages = null, myChats = {}, openPeer = null, people = [];
         const chatIdWith = (uid) => [activeUser.uid, uid].sort().join('_');
         const readKey = (chatId) => 'mcu_chat_read:' + activeUser.uid + ':' + chatId;
         const lastRead = (chatId) => { try { return Number(localStorage.getItem(readKey(chatId))) || 0; } catch (_) { return 0; } };
@@ -3542,6 +3542,7 @@
         function closeChat() {
             if (stopMessages) { stopMessages(); stopMessages = null; }
             openPeer = null;
+            chatSearchText = '';
             document.getElementById('chatModal')?.remove();
         }
         function chatFrame() {
@@ -3579,16 +3580,39 @@
         }
         function renderPeople() {
             if (openPeer || !document.getElementById('chatModal')) return;
+            // הרשימה נבנית מחדש כשמגיעה הודעה, לכן שומרים את מה שהוקלד בחיפוש
+            const typing = document.activeElement?.id === 'chatSearch';
             const card = chatFrame();
             chatHeader(card, "צ'אט");
+            const search = el('input', 'flex-shrink:0;box-sizing:border-box;margin:10px 12px 0;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            search.id = 'chatSearch';
+            search.type = 'search';
+            search.placeholder = '🔍 חיפוש לפי שם...';
+            search.autocomplete = 'off';
+            search.value = chatSearchText;
             const list = el('div', 'flex:1;overflow-y:auto;padding:12px');
-            card.appendChild(list);
+            const noMatch = el('p', 'display:none;color:#94a3b8;text-align:center', 'לא נמצאו משתמשים בשם הזה');
+            card.append(search, list);
+            // כל מילה שמוקלדת צריכה להופיע בשם, גם חלקית
+            const filter = () => {
+                chatSearchText = search.value;
+                const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                let shown = 0;
+                list.querySelectorAll('.chat-person').forEach((row) => {
+                    const match = words.every((word) => row.dataset.name.includes(word));
+                    row.style.display = match ? 'flex' : 'none';
+                    if (match) shown++;
+                });
+                noMatch.style.display = words.length && !shown ? '' : 'none';
+            };
+            search.addEventListener('input', filter);
             const others = people.filter((p) => p.uid !== activeUser.uid)
                 .sort((a, b) => (myChats[chatIdWith(b.uid)]?.lastAt || 0) - (myChats[chatIdWith(a.uid)]?.lastAt || 0));
             if (!others.length) list.appendChild(el('p', 'color:#94a3b8;text-align:center', 'עדיין אין משתמשים נוספים. משתמש מופיע כאן אחרי שהוא נכנס לאתר.'));
             others.forEach((person) => {
                 const row = el('div', 'display:flex;align-items:center;gap:10px;padding:10px;margin-bottom:8px;border-radius:12px;background:#0b0f19;border:1px solid #1e293b');
                 row.className = 'chat-person';
+                row.dataset.name = (person.name || 'ללא שם').toLowerCase();
                 row.appendChild(avatarNode(person, 48));
                 row.appendChild(el('div', 'flex:1;min-width:0;font-weight:800;font-size:17px;overflow-wrap:anywhere', person.name || 'ללא שם'));
                 if (isUnread(person.uid)) row.appendChild(el('span', 'color:#f87171;font-weight:800;font-size:13px;white-space:nowrap', '● חדש'));
@@ -3598,6 +3622,9 @@
                 row.appendChild(button);
                 list.appendChild(row);
             });
+            list.appendChild(noMatch);
+            filter();
+            if (typing) { search.focus(); }
         }
         function openConversation(person) {
             if (stopMessages) stopMessages();
