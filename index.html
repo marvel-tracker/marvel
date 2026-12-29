@@ -282,6 +282,7 @@
                     </div>
 
                     <div class="pt-4 border-t border-slate-800 flex flex-col gap-2">
+                        <a id="modalTrailer" target="_blank" rel="noopener noreferrer" style="display:none;text-align:center;padding:10px;border-radius:12px;background:#dc2626;color:#fff;font-weight:800;font-size:14px">▶ צפייה בטריילר</a>
                         <button id="modalWatchedBtn" onclick="window.toggleModalWatched()" class="w-full py-2.5 px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2 border transition">
                             <i class="fas fa-check"></i>
                             <span id="modalWatchedText">סמן כנצפה</span>
@@ -443,6 +444,12 @@
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1">קישור לתמונת פוסטר (URL)</label>
                         <input type="text" id="addPoster" placeholder="https://example.com/poster.jpg" dir="ltr"
+                            class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
+                    </div>
+
+                    <div id="addTrailerBox" style="display:none">
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">קישור לטריילר (יוטיוב)</label>
+                        <input type="text" id="addTrailer" placeholder="https://youtu.be/..." dir="ltr"
                             class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
                     </div>
 
@@ -1142,6 +1149,9 @@
             numberBox.style.display = place === null ? 'none' : '';
             document.getElementById('modalTitle').textContent = movie.title;
             document.getElementById('modalPlot').textContent = movie.plot || 'אין תקציר עלילה זמין.';
+            var trailerLink = document.getElementById('modalTrailer');
+            trailerLink.style.display = trailerOf(movie) ? 'block' : 'none';
+            if (trailerOf(movie)) trailerLink.href = trailerOf(movie); else trailerLink.removeAttribute('href');
             
             var posterImg = document.getElementById('modalPoster');
             posterImg.alt = movie.title;
@@ -2287,6 +2297,35 @@
             watchedMovies = watchedNow.map(function(m) { return m.id; });
         }
 
+        // ===== טריילרים (קישורי יוטיוב שהמנהל מדביק, משותפים לכולם) =====
+        var trailers = {};
+        function youtubeLink(value) {
+            try {
+                var url = new URL(value);
+                return url.protocol === 'https:' && /^((www|m)\.)?youtube\.com$|^youtu\.be$/.test(url.hostname) ? url.href : '';
+            } catch (e) { return ''; }
+        }
+        function trailerOf(m) { return youtubeLink(trailers[m.title] || ''); }
+        function receiveTrailers(map) { trailers = map || {}; renderMovies(); }
+        function showTrailerField(value) {
+            document.getElementById('addTrailerBox').style.display = isAdminLoggedIn ? '' : 'none';
+            document.getElementById('addTrailer').value = value;
+        }
+        function saveTrailer(oldTitle, title, link) {
+            if (!isAdminLoggedIn || !window.saveTrailersToCloud) return;
+            var next = Object.assign({}, trailers);
+            if (oldTitle) delete next[oldTitle];
+            if (link) next[title] = link; else delete next[title];
+            if (JSON.stringify(next) === JSON.stringify(trailers)) return;
+            var previous = trailers;
+            trailers = next;
+            window.saveTrailersToCloud(next).catch(function(error) {
+                console.error(error);
+                receiveTrailers(previous);
+                showToast('הטריילר לא נשמר (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+            });
+        }
+
         function receiveSharedMovies(items) {
             sharedMoviesLoaded = !!items;
             sharedMovies = items || [];
@@ -2669,6 +2708,7 @@
                             ${!isUpcoming(movie) ? '' : movie.releaseDate ? '<div class="countdown" data-id="' + movie.id + '">' + countdownHtml(msLeft(movie)) + '</div>' : '<div class="no-date text-xs font-bold text-amber-400 py-2">' + NO_DATE_TEXT + '</div>'}
                             ${isNotOriginalPoster(movie) ? '<div class="not-original text-[10px] text-slate-400 mt-1">' + NOT_ORIGINAL_TEXT + '</div>' : ''}
                             <h3 class="text-xs sm:text-sm font-bold font-heading text-white line-clamp-1 mt-0.5" title="${movie.title}">${movie.title}</h3>
+                            ${trailerOf(movie) ? '<a class="card-trailer" href="' + trailerOf(movie).replace(/"/g, '%22') + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="display:block;text-align:center;margin-top:6px;padding:6px;border-radius:8px;background:#dc2626;color:#fff;font-weight:800;font-size:12px">▶ טריילר</a>' : ''}
                         </div>
                     </div>
                 `;
@@ -2772,6 +2812,7 @@
             document.getElementById('addTitle').value = '';
             document.getElementById('addYear').value = '';
             document.getElementById('addPoster').value = '';
+            showTrailerField('');
             document.getElementById('addPlot').value = '';
             document.getElementById('addReleaseDate').value = '';
             document.getElementById('addDuration').value = '';
@@ -2814,6 +2855,7 @@
             document.getElementById('addYear').value = movie.year;
             renderCatChoices('addCats', keysOf(movie));
             document.getElementById('addPoster').value = movie.poster;
+            showTrailerField(trailers[movie.title] || '');
             document.getElementById('addPlot').value = movie.plot;
             document.getElementById('addReleaseDate').value = movie.releaseDate || '';
             document.getElementById('addDuration').value = durationText(movie);
@@ -2856,6 +2898,10 @@
             var poster = posterInput ? posterInput.value.trim() : '';
             var plot = plotInput ? plotInput.value.trim() : '';
 
+            var typedTrailer = isAdminLoggedIn ? document.getElementById('addTrailer').value.trim() : '';
+            var trailer = youtubeLink(typedTrailer);
+            if (typedTrailer && !trailer) { showToast('בשדה הטריילר אפשר רק קישור מיוטיוב', 'fas fa-exclamation-triangle text-red-400'); return; }
+
             var needsDate = currentCategory === 'upcoming' && editingIdVal === '' && !(releaseDate > todayString());
             if (needsDate) { showToast('לסרט עתידי צריך תאריך שעוד לא הגיע', 'fas fa-exclamation-triangle text-red-400'); return; }
 
@@ -2890,6 +2936,7 @@
                             }));
                         }
                     }
+                    saveTrailer(previousTitle, title, trailer);
                     moviesData[movieIndex].year = year;
                     moviesData[movieIndex].releaseDate = releaseDate;
                     if (releaseDate) delete moviesData[movieIndex].tba;
@@ -2942,6 +2989,7 @@
                     plot: plot || 'תקציר העלילה יתעדכן בהמשך...'
                 };
 
+                if (trailer) saveTrailer('', title, trailer);
                 var targetPos = Math.max(0, Math.min(pos - 1, moviesData.length));
                 moviesData.splice(targetPos, 0, newMovie);
                 moviesData.forEach(function(m, idx) { m.id = idx + 1; });
@@ -3426,6 +3474,14 @@
                 if (!snapshot.exists() && snapshot.metadata && snapshot.metadata.fromCache) return;
                 window.receiveSharedMovies(snapshot.exists() ? JSON.parse(snapshot.data().data) : []);
             }, (error) => console.error(error));
+        }
+        const trailersDoc = doc(db, 'shared', 'trailers');
+        let stopTrailers = null;
+        window.saveTrailersToCloud = (map) => setDoc(trailersDoc, { data: JSON.stringify(map), updated: Date.now() });
+        function watchTrailers() {
+            stopTrailers = onSnapshot(trailersDoc,
+                (snapshot) => window.receiveTrailers(snapshot.exists() ? JSON.parse(snapshot.data().data) : {}),
+                (error) => console.error(error));
         }
         const removedDoc = doc(db, 'shared', 'removed');
         let stopRemoved = null;
@@ -4012,6 +4068,7 @@
             if (stopSharedMovies) { stopSharedMovies(); stopSharedMovies = null; }
             window.receiveSharedMovies(null);
             if (stopRemoved) { stopRemoved(); stopRemoved = null; }
+            if (stopTrailers) { stopTrailers(); stopTrailers = null; }
             window.receiveRemovedTitles(null);
             window.setOwner(false);
             stopBanWatch();
@@ -4058,6 +4115,7 @@
             watchSharedLists();
             watchSharedMovies();
             watchRemovedTitles();
+            watchTrailers();
             checkOwner(number);
             registerProfile(user);
             if (failure) syncProblem(failure);
