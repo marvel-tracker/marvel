@@ -2467,6 +2467,7 @@
         });
         window.accountReady = true;
         // ===== דף איפוס סיסמה (נפתח מהקישור שבמייל) =====
+        auth.languageCode = 'he'; // מייל האיפוס נשלח בעברית
         const params = new URLSearchParams(location.search);
         if (params.get('mode') === 'resetPassword') showResetPage(params.get('oobCode'));
 
