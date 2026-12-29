@@ -125,6 +125,8 @@
                     class="bg-slate-800 border border-slate-700 text-rose-400 hover:border-rose-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-bullhorn"></i> <span class="hidden md:inline">הודעה</span></button>
                 <button id="usersBtn" type="button" title="משתמשים" onclick="window.openUsersModal()" style="display:none"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
+                <button id="chatBtn" type="button" title="צ'אט" aria-label="צ'אט" style="position:relative"
+                    class="bg-slate-800 border border-slate-700 text-emerald-400 hover:border-emerald-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-comments"></i> <span class="hidden md:inline">צ'אט</span><b id="chatBadge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#e62429;color:#fff;font-size:11px;line-height:18px;text-align:center"></b></button>
                 <button id="feedbackBtn" type="button" title="הצעות ובאגים" aria-label="הצעות ובאגים" onclick="window.openFeedbackModal()"
                     class="bg-slate-800 border border-slate-700 text-sky-400 hover:border-sky-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-comment-dots"></i> <span class="hidden md:inline">הצעות ובאגים</span></button>
                 <button id="viewToggle" type="button"></button>
@@ -3113,7 +3115,7 @@
         })();
     </script>
     <script type="module">
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion, deleteDoc, increment } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion, deleteDoc, increment, query, where, orderBy, limitToLast } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
         import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
@@ -3271,6 +3273,7 @@
             });
         }
         async function saveAvatar(user, avatar) {
+            publishToDirectory(user, { avatar });
             try { await setDoc(doc(db, 'profiles', user.uid), { email: user.email, avatar }, { merge: true }); }
             catch (error) { window.showToast('התמונה לא נשמרה בחשבון (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
         }
@@ -3501,6 +3504,182 @@
                 if (!first && data.text && Math.abs(Date.now() - data.created) < 120000) showAnnouncement(data.text);
             }, (error) => console.error(error));
         }
+        // ===== צ'אט פרטי =====
+        // directory: שם ותמונה בלבד, גלוי לכל המשתמשים. chats: רק שני המשתתפים יכולים לקרוא
+        let stopChats = null, stopMessages = null, myChats = {}, openPeer = null, people = [];
+        const chatIdWith = (uid) => [activeUser.uid, uid].sort().join('_');
+        const readKey = (chatId) => 'mcu_chat_read:' + activeUser.uid + ':' + chatId;
+        const lastRead = (chatId) => { try { return Number(localStorage.getItem(readKey(chatId))) || 0; } catch (_) { return 0; } };
+        const markRead = (chatId, time) => { try { localStorage.setItem(readKey(chatId), String(time)); } catch (_) {} };
+        const isUnread = (uid) => {
+            const chat = myChats[chatIdWith(uid)];
+            return !!chat && chat.lastFrom !== activeUser.uid && chat.lastAt > lastRead(chatIdWith(uid));
+        };
+        async function publishToDirectory(user, data) {
+            try { await setDoc(doc(db, 'directory', user.uid), data, { merge: true }); }
+            catch (error) { console.error(error); }
+        }
+        function updateChatBadge() {
+            const badge = document.getElementById('chatBadge');
+            const count = activeUser ? Object.values(myChats).filter((c) => isUnread(c.members.find((m) => m !== activeUser.uid))).length : 0;
+            badge.textContent = count;
+            badge.style.display = count ? '' : 'none';
+        }
+        function el(tag, css, text) {
+            const node = document.createElement(tag);
+            if (css) node.style.cssText = css;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+        function avatarNode(person, size) {
+            const style = 'flex-shrink:0;width:' + size + 'px;height:' + size + 'px;border-radius:50%;border:2px solid #e62429;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#0b0f19';
+            if (!isImageData(person.avatar)) return el('div', style, '👤');
+            const img = el('img', style);
+            img.src = person.avatar;
+            img.alt = '';
+            return img;
+        }
+        function closeChat() {
+            if (stopMessages) { stopMessages(); stopMessages = null; }
+            openPeer = null;
+            document.getElementById('chatModal')?.remove();
+        }
+        function chatFrame() {
+            let modal = document.getElementById('chatModal');
+            if (!modal) {
+                modal = el('div', 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;justify-content:center;align-items:center');
+                modal.id = 'chatModal';
+                modal.dir = 'rtl';
+                modal.appendChild(el('div', 'width:100%;max-width:520px;height:100%;max-height:720px;display:flex;flex-direction:column;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:16px;overflow:hidden;color:#fff'));
+                document.body.appendChild(modal);
+            }
+            modal.firstChild.textContent = '';
+            return modal.firstChild;
+        }
+        function chatHeader(card, title, back, avatar) {
+            const bar = el('div', 'display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid #334155;flex-shrink:0');
+            const round = 'flex-shrink:0;width:38px;height:38px;border-radius:50%;background:#1e293b;color:#fff;font-size:18px';
+            if (back) {
+                const button = el('button', round, '→');
+                button.type = 'button';
+                button.id = 'chatBack';
+                button.setAttribute('aria-label', 'חזרה');
+                button.onclick = back;
+                bar.appendChild(button);
+            }
+            if (avatar) bar.appendChild(avatar);
+            bar.appendChild(el('div', 'flex:1;min-width:0;font-size:19px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title));
+            const close = el('button', round, '✕');
+            close.type = 'button';
+            close.id = 'chatClose';
+            close.setAttribute('aria-label', 'סגירה');
+            close.onclick = closeChat;
+            bar.appendChild(close);
+            card.appendChild(bar);
+        }
+        function renderPeople() {
+            if (openPeer || !document.getElementById('chatModal')) return;
+            const card = chatFrame();
+            chatHeader(card, "צ'אט");
+            const list = el('div', 'flex:1;overflow-y:auto;padding:12px');
+            card.appendChild(list);
+            const others = people.filter((p) => p.uid !== activeUser.uid)
+                .sort((a, b) => (myChats[chatIdWith(b.uid)]?.lastAt || 0) - (myChats[chatIdWith(a.uid)]?.lastAt || 0));
+            if (!others.length) list.appendChild(el('p', 'color:#94a3b8;text-align:center', 'עדיין אין משתמשים נוספים. משתמש מופיע כאן אחרי שהוא נכנס לאתר.'));
+            others.forEach((person) => {
+                const row = el('div', 'display:flex;align-items:center;gap:10px;padding:10px;margin-bottom:8px;border-radius:12px;background:#0b0f19;border:1px solid #1e293b');
+                row.className = 'chat-person';
+                row.appendChild(avatarNode(person, 48));
+                row.appendChild(el('div', 'flex:1;min-width:0;font-weight:800;font-size:17px;overflow-wrap:anywhere', person.name || 'ללא שם'));
+                if (isUnread(person.uid)) row.appendChild(el('span', 'color:#f87171;font-weight:800;font-size:13px;white-space:nowrap', '● חדש'));
+                const button = el('button', 'flex-shrink:0;padding:9px 14px;border-radius:10px;background:#15803d;color:#fff;font-weight:800', "💬 צ'אט");
+                button.type = 'button';
+                button.onclick = () => openConversation(person);
+                row.appendChild(button);
+                list.appendChild(row);
+            });
+        }
+        function openConversation(person) {
+            if (stopMessages) stopMessages();
+            openPeer = person.uid;
+            const me = activeUser.uid, id = chatIdWith(person.uid);
+            const card = chatFrame();
+            chatHeader(card, person.name || 'ללא שם', () => {
+                stopMessages?.(); stopMessages = null; openPeer = null; renderPeople();
+            }, avatarNode(person, 40));
+            const messages = el('div', 'flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px;background:#0b0f19');
+            messages.id = 'chatMessages';
+            messages.appendChild(el('p', 'color:#64748b;text-align:center', 'טוען...'));
+            const form = el('form', 'display:flex;gap:8px;padding:10px;border-top:1px solid #334155;flex-shrink:0');
+            const input = el('input', 'flex:1;min-width:0;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            input.id = 'chatInput';
+            input.maxLength = 1000;
+            input.placeholder = 'כתבו הודעה...';
+            input.autocomplete = 'off';
+            const send = el('button', 'flex-shrink:0;padding:11px 18px;border-radius:10px;background:#e62429;color:#fff;font-weight:800', 'שליחה');
+            send.id = 'chatSend';
+            form.append(input, send);
+            card.append(messages, form);
+            form.onsubmit = async (event) => {
+                event.preventDefault();
+                const text = input.value.trim();
+                if (!text) return;
+                input.value = '';
+                const time = Date.now();
+                try {
+                    await setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), lastAt: time, lastFrom: me });
+                    await setDoc(doc(db, 'chats/' + id + '/messages', time + '-' + Math.random().toString(36).slice(2, 8)), { from: me, text, created: time });
+                } catch (error) {
+                    input.value = text;
+                    window.showToast('ההודעה לא נשלחה (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                }
+            };
+            stopMessages = onSnapshot(query(collection(db, 'chats/' + id + '/messages'), orderBy('created'), limitToLast(200)), (snapshot) => {
+                messages.textContent = '';
+                if (!snapshot.docs.length) messages.appendChild(el('p', 'color:#64748b;text-align:center', 'עדיין אין הודעות. כתבו את הראשונה 👋'));
+                let latest = 0;
+                snapshot.docs.forEach((d) => {
+                    const m = d.data();
+                    latest = Math.max(latest, m.created);
+                    const mine = m.from === me;
+                    const bubble = el('div', 'max-width:80%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'));
+                    bubble.className = mine ? 'chat-bubble mine' : 'chat-bubble';
+                    bubble.appendChild(el('div', '', m.text));
+                    bubble.appendChild(el('div', 'font-size:10px;opacity:.7;text-align:left', new Date(m.created).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })));
+                    messages.appendChild(bubble);
+                });
+                messages.scrollTop = messages.scrollHeight;
+                if (latest) markRead(id, latest);
+                updateChatBadge();
+            }, (error) => {
+                messages.textContent = '';
+                messages.appendChild(el('p', 'color:#f87171;text-align:center', 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')'));
+            });
+        }
+        document.getElementById('chatBtn').addEventListener('click', async () => {
+            if (!activeUser) return;
+            openPeer = null;
+            const card = chatFrame();
+            chatHeader(card, "צ'אט");
+            const status = el('p', 'padding:16px;text-align:center;color:#94a3b8', 'טוען...');
+            card.appendChild(status);
+            try {
+                people = (await getDocs(collection(db, 'directory'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
+                renderPeople();
+            } catch (error) { status.textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')'; }
+        });
+        function watchChats(user) {
+            if (stopChats) { stopChats(); stopChats = null; }
+            myChats = {};
+            closeChat();
+            document.getElementById('chatBadge').style.display = 'none';
+            if (!user) return;
+            stopChats = onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', user.uid)), (snapshot) => {
+                myChats = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
+                updateChatBadge();
+                renderPeople();
+            }, (error) => console.error(error));
+        }
         // ===== באנים =====
         window.myUid = () => (activeUser ? activeUser.uid : null);
         window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
@@ -3589,6 +3768,9 @@
             try {
                 const before = await getDoc(profileDoc(user.uid));
                 const old = before.exists() ? before.data() : {};
+                const entry = { name: name || old.name || '' };
+                if (old.avatar !== undefined) entry.avatar = old.avatar;
+                publishToDirectory(user, entry);
                 if (activeUser && activeUser.uid === user.uid) storedSeconds = old.seconds || 0;
                 if (activeUser && activeUser.uid === user.uid) showWelcome(name || old.name || '', !old.lastSeen && !old.logins);
                 await saveProfile(user, name);
@@ -3608,6 +3790,7 @@
             try {
                 await saveProfile(activeUser, name);
                 showSavedName(name);
+                publishToDirectory(activeUser, { name });
                 window.showToast('השם נשמר', 'fas fa-check-circle text-green-400');
             } catch (error) { window.showToast('השם לא נשמר (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
         });
@@ -3638,6 +3821,7 @@
             const number = ++loadNumber;
             activeUser = user;
             watchAnnouncement(user);
+            watchChats(user);
             storedSeconds = 0;
             timeSince = user && !document.hidden ? Date.now() : null;
             clearTimeout(saveTimer);
@@ -3690,7 +3874,7 @@
         /* שורה עליונה דקה ומסודרת: כל כפתור בשורה אחת */
         header button, header span { white-space:nowrap; }
         header button { flex-shrink:0; }
-        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #announceBtn, #usersBtn, #feedbackBtn { height:38px; line-height:1; }
+        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #announceBtn, #usersBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
         @media (max-width:1279px) {
             header span.md\:inline, header span.sm\:inline { display:none !important; }
         }
