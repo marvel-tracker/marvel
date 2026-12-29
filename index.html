@@ -942,12 +942,19 @@
             "ספיידרמן המופלא 2": "The Amazing Spider-Man 2",
             "ספיידרמן: ממד העכביש": "Spider-Man: Into the Spider-Verse",
             "ספיידרמן: ברחבי ממדי העכביש": "Spider-Man: Across the Spider-Verse",
-            "ספיידרמן: מעבר לממדי העכביש": "Spider-Man: Beyond the Spider-Verse"
+            "ספיידרמן: מעבר לממדי העכביש": "Spider-Man: Beyond the Spider-Verse",
+            // לסרטים האלה עוד אין כרזה רשמית, לכן מוצגת תמונת הדמות מהקומיקס
+            "אקס־מן (MCU)": "X-Men",
+            "הפנתר השחור 3": "Black Panther (character)",
+            "נובה": "Richard Rider",
+            "שאנג-צ׳י 2": "Shang-Chi"
         };
+        var COMIC_POSTER_TITLES = ["אקס־מן (MCU)", "הפנתר השחור 3", "נובה", "שאנג-צ׳י 2"];
 
         // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
         function needsPoster(m) {
-            return !m.poster || /m\.media-amazon\.com|placehold\.co/.test(m.poster) || m.poster === m.autoPoster;
+            return !m.poster || /m\.media-amazon\.com|placehold\.co/.test(m.poster) || m.poster === m.autoPoster ||
+                (COMIC_POSTER_TITLES.indexOf(m.title) !== -1 && m.poster.indexOf('data:image/svg') === 0);
         }
 
         function fixSavedDetails(m) {
