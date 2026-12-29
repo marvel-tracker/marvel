@@ -3417,9 +3417,9 @@
             banner.style.cssText = 'color:#fff;font-size:clamp(20px,2.4vw,30px);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(60vw,480px);transition:opacity .5s';
             const finish = () => clearWelcome();
             if (title) { title.style.visibility = 'hidden'; title.style.position = 'absolute'; }
-            logo.after(banner);
-            setTimeout(() => { banner.style.opacity = '0'; }, 4000);
-            setTimeout(() => { if (banner.isConnected) finish(); }, 4600);
+            logo.before(banner); // בצד הימני של הסמל
+            setTimeout(() => { banner.style.opacity = '0'; }, 5500);
+            setTimeout(() => { if (banner.isConnected) finish(); }, 6000);
         }
         async function registerProfile(user) {
             showSavedName('');
