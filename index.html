@@ -408,14 +408,8 @@
                                 class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-300 mb-1">קטגוריה *</label>
-                            <select id="addCategory" class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400">
-                                <option value="mcu">היקום הראשי (MCU)</option>
-                                <option value="xmen">אקס-מן</option>
-                                <option value="deadpool">דדפול</option>
-                                <option value="fantastic">ארבעת המופלאים</option>
-                                <option value="series">סדרה</option>
-                            </select>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">קטגוריות (אפשר לסמן כמה) *</label>
+                            <div id="addCats" class="bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-3" style="max-height:170px;overflow-y:auto"></div>
                         </div>
                     </div>
 
@@ -583,6 +577,10 @@
                         <label class="block text-xs font-semibold text-slate-300 mb-1">עלילת הסרט</label>
                         <textarea id="custNewPlot" rows="2" placeholder="תקציר..." 
                             class="w-full bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-2.5 focus:outline-none focus:border-amber-400 custom-scrollbar"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">להוסיף גם לקטגוריות (לא חובה)</label>
+                        <div id="custCats" class="bg-slate-950 border border-slate-700 text-sm text-white rounded-xl p-3" style="max-height:140px;overflow-y:auto"></div>
                     </div>
 
                     <div id="custNewError" class="text-red-400 text-xs hidden">נא למלא את שדות החובה!</div>
@@ -1113,8 +1111,7 @@
             posterImg.alt = movie.title;
             posterImg.src = movie.poster;
 
-            var catObj = findList(movie.cat);
-            var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : (movie.cat === 'fantastic' ? 'ארבעת המופלאים' : 'MCU'))));
+            var catLabel = catLabelOf(movie);
             document.getElementById('modalCategory').innerHTML = '<i class="fas fa-film text-marvel-red"></i> <span>' + catLabel + '</span>';
 
             updateModalWatchedButtonState();
@@ -1305,6 +1302,7 @@
         }
 
         function openAddMovieToCustomCategoryModal() {
+            renderCatChoices('custCats', [], currentCategory);
             var modal = document.getElementById('addMovieToCustomModal');
             if (!modal) return;
 
@@ -1599,17 +1597,62 @@
             });
         }
 
-        function populateCategoryDropdownOptions() {
-            var select = document.getElementById('addCategory');
-            if (!select) return;
+        var BUILTIN_CATS = [['mcu', 'היקום הראשי (MCU)'], ['xmen', 'אקס-מן'], ['deadpool', 'דדפול'], ['fantastic', 'ארבעת המופלאים'], ['series', 'סדרה']];
 
-            select.innerHTML = `
-                <option value="mcu">היקום הראשי (MCU)</option>
-                <option value="xmen">אקס-מן</option>
-                <option value="deadpool">דדפול</option>
-                <option value="fantastic">ארבעת המופלאים</option>
-                <option value="series">סדרה</option>
-            `;
+        // תיבות סימון: קטגוריות קבועות ורשימות שמותר לערוך
+        function renderCatChoices(boxId, checked, skipKey) {
+            var box = document.getElementById(boxId);
+            if (!box) return;
+            box.textContent = '';
+            var lists = allLists().filter(canEditList).map(function(l) { return [l.key, (l.shared ? 'רשימה: ' : '🔒 רשימה: ') + l.name]; });
+            BUILTIN_CATS.concat(lists).forEach(function(pair) {
+                if (pair[0] === skipKey) return;
+                var label = document.createElement('label');
+                label.style.cssText = 'display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer';
+                var input = document.createElement('input');
+                input.type = 'checkbox';
+                input.value = pair[0];
+                input.checked = checked.indexOf(pair[0]) !== -1;
+                label.appendChild(input);
+                label.appendChild(document.createTextNode(pair[1]));
+                box.appendChild(label);
+            });
+        }
+
+        function chosenCats(boxId) {
+            return Array.from(document.querySelectorAll('#' + boxId + ' input:checked')).map(function(x) { return x.value; });
+        }
+
+        function isBuiltinCat(key) { return BUILTIN_CATS.some(function(c) { return c[0] === key; }); }
+        function mainCat(cats) { return cats.indexOf('series') !== -1 ? 'series' : (cats[0] || 'other'); }
+
+        // כל הקטגוריות והרשימות שהסרט נמצא בהן כרגע
+        function keysOf(movie) {
+            return BUILTIN_CATS.map(function(c) { return c[0]; }).filter(function(key) { return builtinHas(movie, key); })
+                .concat(allLists().filter(function(l) { return listHas(l, movie); }).map(function(l) { return l.key; }));
+        }
+
+        function builtinHas(m, key) {
+            // קטגוריות שנבחרו בטופס הן הקובעות
+            if (Array.isArray(m.cats)) return m.cats.indexOf(key) !== -1;
+            // סרטי מארוול של אולפנים אחרים, שאינם ב-MCU
+            if (key === 'mcu' && /ונום|venom|מורביוס|morbius|מאדאם ווב|madame web|קרייבן|kraven|בלייד|blade|גוסט ריידר|ghost rider|אלקטרה|elektra/i.test(m.title)) return false;
+            return m.cat === key ||
+                (key === 'mcu' && ["לוקי — עונה 1", "לוקי — עונה 2", "וונדה-ויז'ן", "פלקון וחייל החורף", "ויז'ן קווסט", 'דדפול & וולברין'].indexOf(m.title) !== -1) || // מופיעים גם ב-MCU
+                (key === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
+        }
+
+        function catLabelOf(movie) {
+            var list = findList(movie.cat);
+            if (list) return list.name;
+            var short = { mcu: 'MCU', xmen: 'אקס-מן', deadpool: 'דדפול', fantastic: 'ארבעת המופלאים', series: 'סדרה' };
+            if (Array.isArray(movie.cats)) return movie.cats.map(function(c) { return short[c]; }).join(' · ') || 'כללי';
+            return short[movie.cat] || 'MCU';
+        }
+
+        function populateCategoryDropdownOptions() {
+            var start = isBuiltinCat(currentCategory) || findList(currentCategory) ? currentCategory : 'mcu';
+            renderCatChoices('addCats', [start]);
         }
 
         function toggleAdminState() {
@@ -2188,8 +2231,10 @@
         }
 
         function sharedCopy(m, after) {
-            return { sharedId: m.sharedId, title: m.title, year: m.year, cat: m.cat, releaseDate: m.releaseDate || '',
+            var copy = { sharedId: m.sharedId, title: m.title, year: m.year, cat: m.cat, releaseDate: m.releaseDate || '',
                      duration: m.duration || '', poster: m.poster, plot: m.plot, after: after };
+            if (m.cats) copy.cats = m.cats;
+            return copy;
         }
 
         function publishSharedMovies(items) {
@@ -2375,7 +2420,7 @@
         // סרטי אקס-מן ודדפול אינם חלק מה-MCU, גם אם נשמרו או נוספו כך בטעות
         function fixNonMcu() {
             moviesData.forEach(function(m) {
-                if (m.cat !== 'mcu') return;
+                if (m.cat !== 'mcu' || m.cats) return;
                 if (/דדפול|deadpool/i.test(m.title)) m.cat = 'deadpool';
                 else if (['ארבעת המופלאים', 'ארבעת המופלאים: עלייתו של הגולש הכסוף', 'ארבעת המופלאים (2015)'].indexOf(m.title) !== -1) m.cat = 'fantastic';
                 else if (/אקס[\s\-־–]*מן|x[\s\-]*men|וולברין|wolverine|לוגאן|מוטנט/i.test(m.title)) m.cat = 'xmen';
@@ -2388,13 +2433,8 @@
             if (isUpcoming(m) !== (key === 'upcoming')) return false;
             if (key === 'all' || key === 'upcoming') return true;
             if (key === 'ratings') return ratingOf(m) !== null;
-            // סרטי מארוול של אולפנים אחרים, שאינם ב-MCU
-            if (key === 'mcu' && /ונום|venom|מורביוס|morbius|מאדאם ווב|madame web|קרייבן|kraven|בלייד|blade|גוסט ריידר|ghost rider|אלקטרה|elektra/i.test(m.title)) return false;
             var list = findList(key);
-            if (list) return listHas(list, m);
-            return m.cat === key ||
-                (key === 'mcu' && ["לוקי — עונה 1", "לוקי — עונה 2", "וונדה-ויז'ן", "פלקון וחייל החורף", "ויז'ן קווסט", 'דדפול & וולברין'].indexOf(m.title) !== -1) || // מופיעים גם ב-MCU
-                (key === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
+            return list ? listHas(list, m) : builtinHas(m, key);
         }
 
         // המספר של הסרט בתוך הרשימה. לסרט עתידי אין מספר עד שיוצא
@@ -2473,8 +2513,7 @@
                 card.className = 'movie-card glass-panel rounded-2xl overflow-hidden shadow-xl flex flex-col justify-between cursor-pointer border border-slate-800 relative group';
                 card.onclick = function() { openModal(movie.id); };
 
-                var catObj = findList(movie.cat);
-                var catLabel = catObj ? catObj.name : (movie.cat === 'deadpool' ? 'דדפול' : (movie.cat === 'xmen' ? 'אקס-מן' : (movie.cat === 'series' ? 'סדרה' : (movie.cat === 'fantastic' ? 'ארבעת המופלאים' : 'MCU'))));
+                var catLabel = catLabelOf(movie);
 
                 card.innerHTML = `
                     <div class="relative aspect-[2/3] overflow-hidden bg-slate-950">
@@ -2649,7 +2688,7 @@
             document.getElementById('editingMovieId').value = movie.id;
             document.getElementById('addTitle').value = movie.title;
             document.getElementById('addYear').value = movie.year;
-            document.getElementById('addCategory').value = movie.cat;
+            renderCatChoices('addCats', keysOf(movie));
             document.getElementById('addPoster').value = movie.poster;
             document.getElementById('addPlot').value = movie.plot;
             document.getElementById('addReleaseDate').value = movie.releaseDate || '';
@@ -2675,7 +2714,6 @@
             var editingIdVal = document.getElementById('editingMovieId').value;
             var titleInput = document.getElementById('addTitle');
             var yearInput = document.getElementById('addYear');
-            var catInput = document.getElementById('addCategory');
             var posInput = document.getElementById('addPosition');
             var posterInput = document.getElementById('addPoster');
             var plotInput = document.getElementById('addPlot');
@@ -2686,7 +2724,10 @@
             var title = titleInput.value.trim();
             var releaseDate = document.getElementById('addReleaseDate').value;
             var year = releaseDate ? parseInt(releaseDate.slice(0, 4)) : parseInt(yearInput.value);
-            var cat = catInput ? catInput.value : 'mcu';
+            var chosen = chosenCats('addCats');
+            var cats = chosen.filter(isBuiltinCat);
+            var cat = mainCat(cats);
+            if (!chosen.length) { showToast('סמנו לפחות קטגוריה אחת', 'fas fa-exclamation-triangle text-red-400'); return; }
             var pos = parseInt(posInput.value);
             var poster = posterInput ? posterInput.value.trim() : '';
             var plot = plotInput ? plotInput.value.trim() : '';
@@ -2729,9 +2770,21 @@
                     moviesData[movieIndex].releaseDate = releaseDate;
                     moviesData[movieIndex].duration = document.getElementById('addDuration').value.trim();
                     if (releaseDate > todayString()) moviesData[movieIndex].releaseSeen = false;
-                    moviesData[movieIndex].cat = cat;
+                    var target = moviesData[movieIndex];
+                    var listsBefore = keysOf(target).filter(function(k) { return !isBuiltinCat(k); });
+                    // שומרים בחירה מפורשת רק אם הקטגוריות השתנו
+                    var builtinBefore = keysOf(target).filter(isBuiltinCat);
+                    if (builtinBefore.join() !== cats.join()) { target.cat = cat; target.cats = cats; }
                     moviesData[movieIndex].poster = poster;
                     moviesData[movieIndex].plot = plot || 'תקציר העלילה יתעדכן בהמשך...';
+
+                    // רשימות: מוסיפים ומסירים לפי הסימון
+                    allLists().filter(canEditList).forEach(function(list) {
+                        var wanted = chosen.indexOf(list.key) !== -1;
+                        var has = listsBefore.indexOf(list.key) !== -1;
+                        if (wanted && !has) addToList(list.key, [target]);
+                        if (!wanted && has) removeFromList(list.key, title);
+                    });
 
                     // Reposition if changed
                     if (pos !== editId) {
@@ -2759,6 +2812,7 @@
                     releaseDate: releaseDate,
                     duration: document.getElementById('addDuration').value.trim(),
                     cat: cat,
+                    cats: cats,
                     poster: poster,
                     plot: plot || 'תקציר העלילה יתעדכן בהמשך...'
                 };
@@ -2773,6 +2827,8 @@
                     var index = moviesData.indexOf(newMovie);
                     publishSharedMovies(sharedMovies.concat(sharedCopy(newMovie, index > 0 ? moviesData[index - 1].title : '')));
                 }
+
+                chosen.filter(function(k) { return !isBuiltinCat(k); }).forEach(function(key) { addToList(key, [newMovie]); });
 
                 showToast(forEveryone ? 'הסרט נוסף לכל המשתמשים!' : 'הסרט נוסף רק אצלך!', 'fas fa-check-circle text-green-400');
             }
@@ -2813,7 +2869,8 @@
                 id: newId,
                 title: title,
                 year: year,
-                cat: 'mcu',
+                cat: mainCat(chosenCats('custCats').filter(isBuiltinCat)),
+                cats: chosenCats('custCats').filter(isBuiltinCat),
                 poster: poster,
                 plot: plot || 'תקציר העלילה יתעדכן בהמשך...'
             };
@@ -2824,6 +2881,7 @@
 
             saveMoviesListToStorage();
             addToList(currentCategory, [newMovie]);
+            chosenCats('custCats').filter(function(k) { return !isBuiltinCat(k); }).forEach(function(key) { addToList(key, [newMovie]); });
             closeAddMovieToCustomCategoryModal();
             updateProgress();
             renderMovies();
