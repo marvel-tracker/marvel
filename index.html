@@ -149,7 +149,7 @@
             
             <div class="max-w-xl mx-auto pt-3">
                 <div class="flex justify-between items-center text-sm sm:text-base text-slate-300 mb-2 font-semibold">
-                    <span><i class="fas fa-chart-line text-marvel-red ml-1"></i> התקדמות צפייה</span>
+                    <span><i class="fas fa-chart-line text-marvel-red ml-1"></i> התקדמות צפייה: <span id="progressList">הכל</span></span>
                     <span id="progressText" class="text-white font-black tabular-nums">0 / 43 (0%)</span>
                 </div>
                 <div class="w-full bg-slate-800 rounded-full h-5 sm:h-6 overflow-hidden border border-slate-600 shadow-inner shadow-black/50 p-0.5">
@@ -2302,7 +2302,13 @@
         }
 
         function updateProgress() {
-            var released = moviesData.filter(function(m) { return !isUpcoming(m); });
+            // ההתקדמות היא של הרשימה שנמצאים בה. בלשונית העתידיים אין מה לספור, ולכן מוצג "הכל"
+            var key = currentCategory === 'upcoming' ? 'all' : currentCategory;
+            var released = moviesData.filter(function(m) { return inList(m, key); });
+            var list = findList(key);
+            var names = { all: 'הכל', mcu: 'MCU', xmen: 'אקס-מן', deadpool: 'דדפול', series: 'סדרות', fantastic: 'ארבעת המופלאים', ratings: 'הדירוגים שלי' };
+            var listName = document.getElementById('progressList');
+            if (listName) listName.textContent = list ? list.name : (names[key] || 'הכל');
             var totalCount = released.length;
             var watchedCount = released.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; }).length;
             var percent = totalCount > 0 ? Math.round((watchedCount / totalCount) * 100) : 0;
@@ -2408,6 +2414,7 @@
             var currentCustomTitleEl = document.getElementById('currentCustomCatTitle');
             if (!grid) return;
             fixNonMcu();
+            updateProgress();
 
             var searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
 
