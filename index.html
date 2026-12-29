@@ -1722,7 +1722,7 @@
             modal.dir = 'rtl';
             modal.className = 'fixed';
             modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;justify-content:center;padding:16px';
-            modal.innerHTML = '<div style="width:100%;max-width:460px;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff;box-sizing:border-box">' +
+            modal.innerHTML = '<div style="width:100%;max-width:460px;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff;box-sizing:border-box;overflow-y:auto">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">משתמשים</h2>' +
                 '<button type="button" id="usersClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
                 '<p id="usersStatus" style="color:#94a3b8;font-size:13px;margin-bottom:10px">טוען...</p><div id="usersList"></div></div>';
@@ -1744,6 +1744,22 @@
                         line.style.cssText = part[1];
                         row.appendChild(line);
                     });
+                    var times = (u.logins || [u.lastSeen]).slice().sort(function(a, b) { return b - a; });
+                    var history = document.createElement('details');
+                    history.style.cssText = 'margin-top:6px';
+                    var summary = document.createElement('summary');
+                    summary.textContent = 'היסטוריית כניסות (' + times.length + ')';
+                    summary.style.cssText = 'cursor:pointer;color:#fbbf24;font-size:13px';
+                    var list = document.createElement('div');
+                    list.style.cssText = 'max-height:220px;overflow-y:auto;color:#94a3b8;font-size:12px;margin-top:4px';
+                    times.forEach(function(time) {
+                        var item = document.createElement('div');
+                        item.textContent = new Date(time).toLocaleString('he-IL');
+                        list.appendChild(item);
+                    });
+                    history.appendChild(summary);
+                    history.appendChild(list);
+                    row.appendChild(history);
                     modal.querySelector('#usersList').appendChild(row);
                 });
             }).catch(function(error) {
@@ -2615,7 +2631,7 @@
         })();
     </script>
     <script type="module">
-        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, arrayUnion } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
         import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
         import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
@@ -2894,9 +2910,16 @@
             newAccountName = '';
             document.getElementById('accountName').value = '';
             try {
+                const before = await getDoc(profileDoc(user.uid));
+                const old = before.exists() ? before.data() : {};
                 await saveProfile(user, name);
-                const snapshot = await getDoc(profileDoc(user.uid));
-                if (activeUser && activeUser.uid === user.uid && snapshot.exists()) nameInput.value = snapshot.data().name || '';
+                // היסטוריית כניסות נשמרת ב-Firebase. רענון תוך דקה לא נספר שוב
+                const history = old.logins || (old.lastSeen ? [old.lastSeen] : []);
+                const now = Date.now();
+                if (!history.length || now - Math.max(...history) > 60000 || !old.logins) {
+                    await setDoc(profileDoc(user.uid), { email: user.email, logins: arrayUnion(...(old.logins ? [now] : [...history, now])) }, { merge: true });
+                }
+                if (activeUser && activeUser.uid === user.uid) nameInput.value = name || old.name || '';
             } catch (error) { console.error(error); }
         }
         document.getElementById('profileNameSave').addEventListener('click', async () => {
