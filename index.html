@@ -2393,7 +2393,7 @@
                 if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
                 if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
                 var inView = openList ? listHas(openList, m) : m.cat === currentCategory ||
-                    (currentCategory === 'mcu' && (m.title === "ויז'ן קווסט" || m.title === 'דדפול & וולברין')) || // מופיעים גם ב-MCU
+                    (currentCategory === 'mcu' && ["לוקי — עונה 1", "לוקי — עונה 2", "וונדה-ויז'ן", "פלקון וחייל החורף", "ויז'ן קווסט", 'דדפול & וולברין'].indexOf(m.title) !== -1) || // מופיעים גם ב-MCU
                     (currentCategory === 'fantastic' && m.title.indexOf('ארבעת המופלאים') === 0);
                 if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
                     return false;
