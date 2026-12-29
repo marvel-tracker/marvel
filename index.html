@@ -3406,7 +3406,8 @@
             banner.id = 'welcomeBanner';
             banner.dir = 'rtl';
             banner.textContent = (isNew ? 'ברוך הבא' : 'ברוך שובך') + (name ? ', ' + name : '') + ' 👋';
-            banner.style.cssText = 'position:fixed;top:90px;left:50%;transform:translateX(-50%);z-index:999999;width:max-content;max-width:calc(100% - 32px);box-sizing:border-box;padding:16px 28px;border-radius:16px;background:#171b26;border:2px solid #e62429;color:#fff;font-size:22px;font-weight:900;text-align:center;box-shadow:0 18px 50px #000a;cursor:pointer;transition:opacity .5s;overflow-wrap:anywhere';
+            // רק כתב, בלי מסגרת, בצד ימין מתחת לשורה העליונה
+            banner.style.cssText = 'position:fixed;top:' + ((document.querySelector('header')?.offsetHeight || 80) + 10) + 'px;right:16px;z-index:999999;max-width:calc(100% - 32px);color:#fff;font-size:20px;font-weight:900;text-align:right;text-shadow:0 2px 8px #000,0 0 3px #000;cursor:pointer;transition:opacity .5s;overflow-wrap:anywhere';
             banner.onclick = () => banner.remove();
             document.body.appendChild(banner);
             setTimeout(() => { banner.style.opacity = '0'; }, 4000);
