@@ -116,7 +116,7 @@
                     <i class="fas fa-trash-arrow-up"></i>
                     <span class="hidden md:inline">סל מחזור</span>
                 </button>
-                <button onclick="window.toggleAdminState()" id="adminLockBtn" title="קוד מנהל"
+                <button onclick="window.toggleAdminState()" id="adminLockBtn" title="קוד מנהל" style="display:none"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition flex items-center gap-1.5">
                     <i id="adminLockIcon" class="fas fa-lock"></i>
                     <span id="adminLockText" class="hidden md:inline">קוד מנהל</span>
@@ -1704,7 +1704,11 @@
         var removedLoaded = false;
         var hiddenByAdmin = [];
 
-        function setOwner(value) { isOwner = value; }
+        // כפתור כניסת המנהל מוצג רק לאימייל שבכללי Firebase
+        function setOwner(value) {
+            isOwner = value;
+            document.getElementById('adminLockBtn').style.display = value ? '' : 'none';
+        }
         function explainOwner(code, email) {
             showToast('אין אפשרות "אצל כולם": ' + email + ' לא מזוהה כמנהל ב-Firebase (' + code + ')', 'fas fa-exclamation-triangle text-red-400');
         }
