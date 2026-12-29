@@ -1204,6 +1204,7 @@
             placeMovie(moviesData, restoredItem, prev);
             moviesData.forEach(function(m, i) { m.id = i + 1; });
             watchedMovies = watchedNow.map(function(m) { return m.id; });
+            fixThunderbolts();
             saveWatchedListToStorage();
 
             if (restoredItem.sharedId) addedTitles = addedTitles.filter(function(t) { return t !== 'dismissed:' + restoredItem.sharedId; });
@@ -1781,17 +1782,17 @@
             return full.slice(0, Math.max(at, 0)).map(function(m) { return m.title; });
         }
 
-        // תיקון חד פעמי: ת'אנדרבולטס שעבר לסוף הרשימה אחרי שחזור
+        // תיקון: ת'אנדרבולטס שעבר לסוף הרשימה (אחרי דומסדיי) חוזר למקומו
         function fixThunderbolts() {
-            var flag = 'fix:thunderbolts';
-            if (addedTitles.indexOf(flag) !== -1) return;
-            addedTitles.push(flag);
-            var from = moviesData.findIndex(function(m) { return m.title === "ת'אנדרבולטס*"; });
-            if (from === -1) return;
+            var find = function(t) { return moviesData.findIndex(function(m) { return m.title === t; }); };
+            var from = find("ת'אנדרבולטס*");
+            var doomsday = find("הנוקמים: דומסדיי");
+            var after = find("קפטן אמריקה: עולם חדש מופלא");
+            if (from === -1 || after === -1 || from === after + 1) return;
+            if (from !== moviesData.length - 1 && (doomsday === -1 || from < doomsday)) return;
             var watchedNow = moviesData.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; });
             var movie = moviesData.splice(from, 1)[0];
-            var after = moviesData.findIndex(function(m) { return m.title === "קפטן אמריקה: עולם חדש מופלא"; });
-            moviesData.splice(after === -1 ? from : after + 1, 0, movie);
+            moviesData.splice(find("קפטן אמריקה: עולם חדש מופלא") + 1, 0, movie);
             moviesData.forEach(function(m, i) { m.id = i + 1; });
             watchedMovies = watchedNow.map(function(m) { return m.id; });
         }
