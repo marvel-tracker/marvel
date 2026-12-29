@@ -1838,10 +1838,8 @@
                 if (!text) { showToast('כתבו משהו לפני השליחה', 'fas fa-pen text-amber-400'); return; }
                 send.disabled = true;
                 window.sendFeedback(modal.querySelector('#feedbackType').value, text).then(function() {
-                    field.value = '';
-                    send.disabled = false;
+                    modal.remove();
                     showToast('נשלח, תודה!', 'fas fa-check-circle text-green-400');
-                    loadInbox();
                 }).catch(function(error) {
                     send.disabled = false;
                     showToast('לא נשלח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
@@ -3102,6 +3100,13 @@
     <style>
         #viewToggle { flex-shrink:0; width:36px; height:36px; padding:0; border-radius:50%; border:1px solid #475569; background:#1e293b; font-size:16px; line-height:1; cursor:pointer; }
         #viewToggle:hover { border-color:#e62429; }
+        /* שורה עליונה דקה ומסודרת: כל כפתור בשורה אחת */
+        header button, header span { white-space:nowrap; }
+        header button { flex-shrink:0; }
+        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #usersBtn, #feedbackBtn { height:38px; line-height:1; }
+        @media (max-width:1279px) {
+            header span.md\:inline, header span.sm\:inline { display:none !important; }
+        }
         #previewClose { position:absolute; top:10px; left:10px; width:36px; height:36px; border-radius:50%; border:1px solid #475569; background:#1e293b; color:#fff; cursor:pointer; }
         #phonePreview { position:fixed; inset:0; z-index:1000001; display:flex; align-items:center; justify-content:center; background:#000; }
         #phonePreview iframe { width:390px; height:min(844px, calc(100vh - 40px)); max-width:100%; border:10px solid #2b2b2f; border-radius:36px; background:#0b0f19; }
