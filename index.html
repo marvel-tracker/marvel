@@ -1953,6 +1953,54 @@
             parent.appendChild(view); // נסגר יחד עם חלון המשתמשים
         }
 
+        function renameControls(u) {
+            var box = document.createElement('div');
+            box.style.cssText = 'margin-top:8px';
+            function button(text, color) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = text;
+                b.style.cssText = 'display:block;width:100%;padding:10px;border-radius:10px;font-size:15px;font-weight:800;color:#fff;margin-top:6px;background:' + color;
+                return b;
+            }
+            function save(name) {
+                window.setAdminName(u.uid, name).then(function() {
+                    showToast('השם עודכן', 'fas fa-check-circle text-green-400');
+                    openUsersModal();
+                }).catch(function(error) {
+                    showToast('השם לא נשמר (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                });
+            }
+            var open = button('✏️ שינוי שם', '#b45309');
+            open.className = 'rename-user';
+            open.onclick = function() {
+                open.style.display = 'none';
+                var input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'rename-input';
+                input.maxLength = 40;
+                input.value = u.name || '';
+                input.style.cssText = 'width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #475569;background:#111827;color:#fff;font-size:16px';
+                var ok = button('שמירת שם', '#15803d');
+                ok.className = 'rename-save';
+                ok.onclick = function() {
+                    var name = input.value.trim();
+                    if (name) save(name); else input.focus();
+                };
+                input.onkeydown = function(event) { if (event.key === 'Enter') ok.onclick(); };
+                box.append(input, ok);
+                if (window.adminNameOf(u.uid)) {
+                    var undo = button('החזרת השם המקורי', '#334155');
+                    undo.className = 'rename-undo';
+                    undo.onclick = function() { save(''); };
+                    box.appendChild(undo);
+                }
+                input.focus();
+            };
+            box.appendChild(open);
+            return box;
+        }
+
         function banEndText(until) {
             return until === 0 ? 'לצמיתות' : 'עד ' + new Date(until).toLocaleString('he-IL');
         }
@@ -2086,6 +2134,7 @@
                     view.textContent = '👤 צפייה בפרופיל';
                     view.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;background:#1e293b;color:#fff;font-size:15px;font-weight:800';
                     view.onclick = function() { showUserProfile(u, modal); };
+                    row.appendChild(renameControls(u));
                     row.appendChild(view);
                     row.appendChild(history);
                     if (u.uid !== window.myUid()) row.appendChild(banControls(u, bans[u.uid]));
@@ -3523,7 +3572,40 @@
             setNameMode(!name);
         }
         document.getElementById('accountCreate').addEventListener('click', () => { newAccountName = document.getElementById('accountName').value.trim(); });
-        window.loadUsers = async () => (await getDocs(collection(db, 'profiles'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
+        // שמות שהמנהל קבע. מוצגים במקום השם שהמשתמש בחר
+        const namesDoc = doc(db, 'shared', 'names');
+        let adminNames = {}, stopNames = null;
+        const readNames = (snapshot) => snapshot.exists() && snapshot.data().data ? JSON.parse(snapshot.data().data) : {};
+        const withName = (person, uid) => adminNames[uid] ? { ...person, name: adminNames[uid], ownName: person.name || '' } : person;
+        window.adminNameOf = (uid) => adminNames[uid] || '';
+        window.setAdminName = async (uid, name) => {
+            const next = { ...readNames(await getDoc(namesDoc)) };
+            if (name) next[uid] = name; else delete next[uid];
+            await setDoc(namesDoc, { data: JSON.stringify(next), updated: Date.now() });
+            adminNames = next;
+        };
+        function applyOwnName(user) {
+            const fixed = adminNames[user.uid];
+            if (fixed) showSavedName(fixed);
+            nameButton.style.display = fixed ? 'none' : '';
+        }
+        function watchNames(user) {
+            stopNames = onSnapshot(namesDoc, async (snapshot) => {
+                const had = adminNames[user.uid];
+                adminNames = readNames(snapshot);
+                people = people.map((p) => withName({ ...p, name: p.ownName !== undefined ? p.ownName : p.name, ownName: undefined }, p.uid));
+                applyOwnName(user);
+                renderPeople();
+                if (had && !adminNames[user.uid]) {
+                    const mine = await getDoc(profileDoc(user.uid));
+                    showSavedName(mine.exists() ? mine.data().name || '' : '');
+                }
+            }, (error) => console.error(error));
+        }
+        window.loadUsers = async () => {
+            adminNames = readNames(await getDoc(namesDoc));
+            return (await getDocs(collection(db, 'profiles'))).docs.map((d) => withName({ ...d.data(), uid: d.id }, d.id));
+        };
         // ===== זמן כולל באתר =====
         // נספר רק כשהאתר פתוח על המסך, ונשמר ב-Firebase פעם בדקה ובכל יציאה מהמסך
         let timeSince = null, storedSeconds = 0;
@@ -3865,7 +3947,7 @@
             const status = el('p', 'padding:16px;text-align:center;color:#94a3b8', 'טוען...');
             card.appendChild(status);
             try {
-                people = (await getDocs(collection(db, 'directory'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
+                people = (await getDocs(collection(db, 'directory'))).docs.map((d) => withName({ ...d.data(), uid: d.id }, d.id));
                 renderPeople();
             } catch (error) { status.textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')'; }
         });
@@ -4026,7 +4108,8 @@
                 publishToDirectory(user, entry);
                 beat();
                 if (activeUser && activeUser.uid === user.uid) storedSeconds = old.seconds || 0;
-                if (activeUser && activeUser.uid === user.uid) showWelcome(name || old.name || '', !old.lastSeen && !old.logins);
+                try { adminNames = readNames(await getDoc(namesDoc)); } catch (error) { console.error(error); }
+                if (activeUser && activeUser.uid === user.uid) showWelcome(adminNames[user.uid] || name || old.name || '', !old.lastSeen && !old.logins);
                 await saveProfile(user, name);
                 // היסטוריית כניסות נשמרת ב-Firebase. רענון תוך דקה לא נספר שוב
                 const history = old.logins || (old.lastSeen ? [old.lastSeen] : []);
@@ -4034,7 +4117,7 @@
                 if (!history.length || now - Math.max(...history) > 60000 || !old.logins) {
                     await setDoc(profileDoc(user.uid), { email: user.email, logins: arrayUnion(...(old.logins ? [now] : [...history, now])) }, { merge: true });
                 }
-                if (activeUser && activeUser.uid === user.uid) { showSavedName(name || old.name || ''); await syncAvatar(user, old.avatar); }
+                if (activeUser && activeUser.uid === user.uid) { showSavedName(name || old.name || ''); applyOwnName(user); await syncAvatar(user, old.avatar); }
             } catch (error) { console.error(error); }
         }
         nameButton.addEventListener('click', async () => {
@@ -4055,7 +4138,7 @@
                 type, text, uid: activeUser.uid, email: activeUser.email, name: nameInput.dataset.saved || '', created: Date.now()
             });
         };
-        window.loadFeedback = async () => (await getDocs(collection(db, 'feedback'))).docs.map((d) => ({ ...d.data(), id: d.id }));
+        window.loadFeedback = async () => (await getDocs(collection(db, 'feedback'))).docs.map((d) => ({ ...d.data(), id: d.id, name: adminNames[d.data().uid] || d.data().name }));
         window.removeFeedback = (id) => deleteDoc(doc(db, 'feedback', id));
         function watchSharedLists() {
             stopShared = onSnapshot(sharedDoc,
@@ -4069,6 +4152,9 @@
             window.receiveSharedMovies(null);
             if (stopRemoved) { stopRemoved(); stopRemoved = null; }
             if (stopTrailers) { stopTrailers(); stopTrailers = null; }
+            if (stopNames) { stopNames(); stopNames = null; }
+            adminNames = {};
+            nameButton.style.display = '';
             window.receiveRemovedTitles(null);
             window.setOwner(false);
             stopBanWatch();
@@ -4116,6 +4202,7 @@
             watchSharedMovies();
             watchRemovedTitles();
             watchTrailers();
+            watchNames(user);
             checkOwner(number);
             registerProfile(user);
             if (failure) syncProblem(failure);
