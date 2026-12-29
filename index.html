@@ -755,6 +755,8 @@
         }
         var NEW_TITLES = [
             { after: "וונדה-ויז'ן", movie: { title: "פלקון וחייל החורף", year: 2021, cat: "series", poster: "", plot: "אחרי סוף המשחק, סם וילסון ובאקי בארנס מתמודדים עם המורשת של קפטן אמריקה. העלילה מתרחשת ב-2024." } },
+            { after: "איירון מן 2", movie: { title: "הענק הירוק המדהים", year: 2008, cat: "mcu", poster: "", plot: "ברוס באנר נמצא במנוסה מהצבא ומחפש תרופה לכוח שהופך אותו להאלק." } },
+            { before: "דוקטור סטריינג׳ בממדי הטירוף", movie: { title: "הנצחיים", year: 2021, cat: "mcu", poster: "", plot: "הנצחיים, גזע קדום שחי בסתר על כדור הארץ אלפי שנים, מתאחדים מחדש כדי להגן על האנושות מפני הדוויאנטים." } },
             { after: "ת'אנדרבולטס*", movie: { title: "הנוקמים: דומסדיי", year: 2026, cat: "mcu", poster: "", plot: "הנוקמים, ואקנדה, ארבעת המופלאים, ת'אנדרבולטס והאקס-מן מתאחדים מול דוקטור דום." } },
             { before: "אקס־מן", movie: { title: "אקס־מן: ההתחלה", year: 2011, cat: "xmen", poster: "", plot: "שנות ה-60: צ׳ארלס אקסווייר ואריק לנשר מקימים את האקס־מן." } },
             { after: "אקס־מן: ההתחלה", movie: { title: "אקס־מן: העתיד שהיה", year: 2014, cat: "xmen", poster: "", plot: "וולברין נשלח אל שנת 1973 כדי למנוע עתיד שבו המוטנטים מושמדים." } },
@@ -764,7 +766,8 @@
             { after: "אקס־מן: המפלט האחרון", movie: { title: "וולברין", year: 2013, cat: "xmen", poster: "", plot: "לוגאן נוסע ליפן ומתמודד עם עברו." } },
             { after: "וולברין", movie: { title: "המוטנטים החדשים", year: 2020, cat: "xmen", poster: "", plot: "חמישה מוטנטים צעירים כלואים במוסד סודי." } },
             { after: "המוטנטים החדשים", movie: { title: "לוגאן", year: 2017, cat: "xmen", poster: "", plot: "בעתיד, לוגאן המזדקן מגן על ילדה מוטנטית." } },
-            { after: "הנוקמים: דומסדיי", movie: { title: "הנוקמים: מלחמות סודיות", year: 2027, cat: "mcu", releaseDate: "2027-12-17", poster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", autoPoster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", plot: "ממשיך את אירועי דומסדיי: אחרי קריסת הרב-יקום, דוקטור דום שולט בעולם שיצר, Battleworld. סיום סאגת הרב-יקום. בימוי: אנתוני וג׳ו רוסו. בקאסט: רוברט דאוני ג׳וניור, כריס אוונס, פדרו פסקל, אנתוני מאקי, פלורנס פיו, ונסה קירבי, טום הולנד ועוד." } }
+            { after: "הנוקמים: דומסדיי", movie: { title: "הנוקמים: מלחמות סודיות", year: 2027, cat: "mcu", releaseDate: "2027-12-17", poster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", autoPoster: "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27400%27%20height%3D%27600%27%20viewBox%3D%270%200%20400%20600%27%20font-family%3D%27Arial%2Csans-serif%27%20text-anchor%3D%27middle%27%20font-weight%3D%27bold%27%3E%3Crect%20width%3D%27400%27%20height%3D%27600%27%20fill%3D%27%2314080c%27%2F%3E%3Crect%20x%3D%2714%27%20y%3D%2714%27%20width%3D%27372%27%20height%3D%27572%27%20fill%3D%27none%27%20stroke%3D%27%23e62429%27%20stroke-width%3D%274%27%2F%3E%3Ctext%20x%3D%27200%27%20y%3D%27250%27%20fill%3D%27%23ffffff%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%94%D7%A0%D7%95%D7%A7%D7%9E%D7%99%D7%9D%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27320%27%20fill%3D%27%23fbbf24%27%20font-size%3D%2748%27%20direction%3D%27rtl%27%3E%D7%9E%D7%9C%D7%97%D7%9E%D7%95%D7%AA%20%D7%A1%D7%95%D7%93%D7%99%D7%95%D7%AA%3C%2Ftext%3E%3Ctext%20x%3D%27200%27%20y%3D%27500%27%20fill%3D%27%23cbd5e1%27%20font-size%3D%2732%27%3E17.12.2027%3C%2Ftext%3E%3C%2Fsvg%3E", plot: "ממשיך את אירועי דומסדיי: אחרי קריסת הרב-יקום, דוקטור דום שולט בעולם שיצר, Battleworld. סיום סאגת הרב-יקום. בימוי: אנתוני וג׳ו רוסו. בקאסט: רוברט דאוני ג׳וניור, כריס אוונס, פדרו פסקל, אנתוני מאקי, פלורנס פיו, ונסה קירבי, טום הולנד ועוד." } },
+            { after: "ת'אנדרבולטס*", movie: { title: "ארבעת המופלאים: צעדים ראשונים", year: 2025, cat: "mcu", poster: "", plot: "בעולם רטרו-עתידני משנות ה-60, ארבעת המופלאים מגינים על כדור הארץ מפני גלקטוס והגולש הכסוף." } }
         ];
 
         function addNewTitles() {
@@ -906,7 +909,10 @@
             "שומרי הגלקסיה 3": "Guardians of the Galaxy Vol. 3",
             "המארוולס": "The Marvels",
             "קפטן אמריקה: עולם חדש מופלא": "Captain America: Brave New World",
-            "ת'אנדרבולטס*": "Thunderbolts*"
+            "ת'אנדרבולטס*": "Thunderbolts*",
+            "הענק הירוק המדהים": "The Incredible Hulk (film)",
+            "הנצחיים": "Eternals (film)",
+            "ארבעת המופלאים: צעדים ראשונים": "The Fantastic Four: First Steps"
         };
 
         // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
@@ -1716,6 +1722,9 @@
             "המארוולס": "105 דקות",
             "קפטן אמריקה: עולם חדש מופלא": "118 דקות",
             "ת'אנדרבולטס*": "127 דקות",
+            "הענק הירוק המדהים": "112 דקות",
+            "הנצחיים": "156 דקות",
+            "ארבעת המופלאים: צעדים ראשונים": "115 דקות",
             "הנוקמים: דומסדיי": "151 דקות",
             "אקס־מן: ההתחלה": "132 דקות",
             "אקס־מן: העתיד שהיה": "132 דקות",
@@ -2353,7 +2362,8 @@
                 // סרט שעוד לא יצא מופיע רק בלשונית העתידיים, ועובר לרשימה הרגילה בתאריך היציאה
                 if (isUpcoming(m) !== (currentCategory === 'upcoming')) return false;
                 if (currentCategory === 'ratings' && ratingOf(m) === null) return false;
-                var inView = openList ? listHas(openList, m) : m.cat === currentCategory;
+                var inView = openList ? listHas(openList, m) : m.cat === currentCategory ||
+                    (currentCategory === 'mcu' && m.title === "ויז'ן קווסט"); // סדרה שמופיעה גם ב-MCU
                 if (currentCategory !== 'all' && currentCategory !== 'upcoming' && currentCategory !== 'ratings' && !inView) {
                     return false;
                 }
