@@ -155,9 +155,6 @@
 
     <section class="hero-gradient pt-8 pb-12 px-4 text-center border-b border-slate-800/50">
         <div class="max-w-4xl mx-auto space-y-4">
-            <span class="bg-marvel-red/20 text-marvel-red border border-marvel-red/40 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider">
-                סדר צפייה כרונולוגי / מומלץ
-            </span>
             <h1 class="text-3xl sm:text-5xl font-black font-heading tracking-tight text-white">
                 היקום הקולנועי של מארוול
             </h1>
@@ -3186,6 +3183,9 @@
             modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
                 '<h2 style="font-size:20px;font-weight:800;margin-bottom:12px">📢 הודעה לכל המשתמשים</h2>' +
                 '<textarea id="announceText" rows="4" maxlength="300" placeholder="כתבו את ההודעה..." style="width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;font-size:16px"></textarea>' +
+                '<div style="display:flex;gap:8px;margin-top:10px">' +
+                '<button type="button" id="announceSmall" style="flex:1;padding:11px 6px;border-radius:10px;color:#fff;font-weight:800;border:2px solid #334155">📢 רגילה (קטנה)</button>' +
+                '<button type="button" id="announceBig" style="flex:1;padding:11px 6px;border-radius:10px;color:#fff;font-weight:800;border:2px solid #334155">📜 גדולה (גלויה)</button></div>' +
                 '<button type="button" id="announceSend" style="' + button + 'background:#e62429">שליחה לכולם</button>' +
                 '<button type="button" id="announceClose" style="' + button + 'background:#334155">סגירה</button></div>';
             document.body.appendChild(modal);
@@ -3194,10 +3194,23 @@
                     .catch(function(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); });
             }
             modal.querySelector('#announceClose').onclick = function() { modal.remove(); };
+            var big = false, sizes = [modal.querySelector('#announceSmall'), modal.querySelector('#announceBig')];
+            function choose(value) {
+                big = value;
+                sizes.forEach(function(node, i) {
+                    var on = (i === 1) === big;
+                    node.setAttribute('aria-pressed', on);
+                    node.style.background = on ? '#1d4ed8' : '#0b0f19';
+                    node.style.borderColor = on ? '#60a5fa' : '#334155';
+                });
+            }
+            sizes[0].onclick = function() { choose(false); };
+            sizes[1].onclick = function() { choose(true); };
+            choose(false);
             modal.querySelector('#announceSend').onclick = function() {
                 var text = modal.querySelector('#announceText').value.trim();
                 if (!text) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
-                run(window.sendAnnouncement(text), 'ההודעה נשלחה לכולם');
+                run(window.sendAnnouncement(text, big), 'ההודעה נשלחה לכולם');
             };
         }
 
@@ -4820,7 +4833,7 @@
         // ===== הודעה חיה לכולם (shared/announcement: כולם קוראים, רק המנהל כותב) =====
         let stopAnnouncement = null;
         let lastAnnouncement = null; // null = עוד לא התקבל כלום מהשרת
-        window.sendAnnouncement = (text) => setDoc(doc(db, 'shared', 'announcement'), { text, created: Date.now() });
+        window.sendAnnouncement = (text, big) => setDoc(doc(db, 'shared', 'announcement'), { text, big: !!big, created: Date.now() });
         // ההודעות מוצגות במקום קבוע על המסך: מעל פס התקדמות הצפייה (כפי שהוא בראש הדף), גם אם גוללים
         function placeAnnouncements(stack) {
             const label = document.getElementById('progressText')?.parentElement;
@@ -4871,7 +4884,9 @@
                 lastAnnouncement = data.created || 0;
                 // מה שכבר היה כשנכנסו לא מוצג: רק הודעה שנשלחה בזמן שנמצאים באתר
                 // (הגבלת 2 הדקות מונעת הודעה ישנה אחרי שהטלפון היה במצב שינה)
-                if (!first && data.text && Math.abs(Date.now() - data.created) < 120000) showAnnouncement(data.text);
+                if (!first && data.text && Math.abs(Date.now() - data.created) < 120000) {
+                    if (data.big) window.showBigAnnouncement(data.text); else showAnnouncement(data.text);
+                }
             }, (error) => console.error(error));
         }
         // ===== הקפצה: המנהל שולח תמונה מפחידה למשתמש מחובר (shared/scare: כולם קוראים, רק המנהל כותב) =====
@@ -5117,7 +5132,7 @@
         window.showCoinPopup = () => showCoinPopup();
         function showCoinPopup() {
             if (!activeUser || !cloudReady || supportBlocked || readSupport()) return;
-            if (document.querySelector('#coinPopup, #banScreen, #closedScreen')) return;
+            if (document.querySelector('#coinPopup, #banScreen, #closedScreen, #firstEntry')) return;
             const note = window.newNote();
             if (note) { showNote(note); return; }
             const itemKey = window.nextItemGift();
@@ -6249,6 +6264,7 @@
             stopClosureWatch();
             stopSupportWatch();
             window.endHelp?.();
+            window.closeOverlays?.();
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
@@ -6310,15 +6326,146 @@
             // סיור הסבר: רק אם החשבון עוד לא ראה אותו, ורק כשהאתר באמת פתוח בפניו
             if (!failure) setTimeout(() => {
                 if (number !== loadNumber || window.tourSeen() || document.querySelector('#banScreen, #closedScreen, #supportScreen')) return;
-                window.markTourSeen();
-                window.startTour?.();
-                // ההודעה על המטבע מחכה בעצמה שהסיור יסתיים
-                window.giveWelcomeCoin(Date.parse(user.metadata?.creationTime || ''));
-                showCoinPopup();
-            }, 1500);
+                // קודם הברכה ופתיחת האתר, ואז הסיור ומתנת ההצטרפות
+                window.showFirstEntry(() => {
+                    if (number !== loadNumber) return;
+                    window.markTourSeen();
+                    window.startTour?.();
+                    // ההודעה על המטבע מחכה בעצמה שהסיור יסתיים
+                    window.giveWelcomeCoin(Date.parse(user.metadata?.creationTime || ''));
+                    showCoinPopup();
+                });
+            }, 0);
         });
     </script>
 
+
+    <!-- כניסה ראשונה (ברכה, פתיחת האתר) והודעה גדולה לכולם -->
+    <script>
+    (function () {
+        function make(tag, css, text) { var node = document.createElement(tag); node.style.cssText = css; if (text) node.textContent = text; return node; }
+        function still() { return !document.body.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+        function play(node, frames, options) { if (!still()) node.animate(frames, Object.assign({ fill: 'backwards' }, options)); }
+        function screenNode(id, z, css) {
+            var node = make('div', 'position:fixed;inset:0;z-index:' + z + ';display:flex;flex-direction:column;padding:20px;overflow:hidden auto;' + css);
+            node.id = id;
+            node.dir = 'rtl';
+            node.setAttribute('role', 'dialog');
+            return node;
+        }
+        function bigButton(id, text) {
+            var node = make('button', 'display:block;width:100%;margin-top:20px;padding:15px;border-radius:14px;border:0;cursor:pointer;background:#e62429;color:#fff;font-weight:900;font-size:19px;box-shadow:0 8px 24px rgba(230,36,41,.45)', text);
+            node.id = id;
+            node.type = 'button';
+            return node;
+        }
+
+        window.showFirstEntry = function (done) {
+            if (document.getElementById('firstEntry')) return;
+            var screen = screenNode('firstEntry', 2147480000, 'background:rgba(5,7,12,.96)');
+            document.body.appendChild(screen);
+
+            // שלב 1: הקופסה נפתחת וכרטיס הברכה יוצא ממנה
+            var stage = make('div', 'margin:auto;width:100%;max-width:400px;text-align:center');
+            var card = make('div', 'position:relative;z-index:2;box-sizing:border-box;background:linear-gradient(160deg,#fffaf0,#ffe9bd);border:3px double #b8860b;border-radius:18px;padding:22px 20px;color:#3b1d0a;box-shadow:0 18px 50px rgba(251,191,36,.35)');
+            card.id = 'greetingCard';
+            var read = bigButton('greetingRead', 'קראתי ✓');
+            card.append(
+                make('div', 'font-size:40px;line-height:1', '🎉🎬🍿'),
+                make('h2', 'font-size:25px;font-weight:900;margin:10px 0', 'ברוכים הבאים!'),
+                make('p', 'font-size:17px;font-weight:700;line-height:1.7', 'כיף שהצטרפתם. כאן מסמנים אילו סרטים וסדרות של מארוול כבר ראיתם, משחקים באתגרים יומיים ואוספים מטבעות. צפייה מהנה!'),
+                read);
+            var box = make('div', 'position:relative;width:190px;height:120px;margin:-34px auto 0;z-index:3;pointer-events:none');
+            var body = make('div', 'position:absolute;left:10px;right:10px;bottom:0;height:88px;border-radius:6px 6px 14px 14px;background:linear-gradient(#c81e23,#8f1014);box-shadow:0 14px 30px rgba(0,0,0,.6)');
+            var stripe = make('div', 'position:absolute;top:0;bottom:0;left:50%;width:26px;margin-left:-13px;background:linear-gradient(90deg,#d4a017,#fde68a,#d4a017)');
+            body.appendChild(stripe);
+            var lid = make('div', 'position:absolute;left:0;right:0;top:12px;height:28px;border-radius:8px;background:linear-gradient(#ef3b40,#b3161b);box-shadow:0 4px 10px rgba(0,0,0,.4)');
+            var bow = make('div', 'position:absolute;left:50%;top:-30px;transform:translateX(-50%);font-size:34px', '🎀');
+            lid.appendChild(bow);
+            box.append(body, lid);
+            stage.append(card, box);
+            screen.appendChild(stage);
+            // המכסה עף הצידה והכרטיס עולה מתוך הקופסה
+            var opened = 'translate(120px,-6px) rotate(32deg)';
+            lid.style.transform = opened;
+            lid.style.opacity = '0';
+            play(box, [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: .7 }, { transform: 'scale(1)' }], { duration: 600 });
+            play(lid, [{ transform: 'none', opacity: 1 }, { transform: 'translate(0,-50px) rotate(-8deg)', opacity: 1, offset: .45 }, { transform: opened, opacity: 0 }], { duration: 900, delay: 700, easing: 'ease-in' });
+            play(card, [{ transform: 'translateY(220px) scale(.15) rotate(-12deg)', opacity: 0 }, { transform: 'translateY(110px) scale(.3) rotate(6deg)', opacity: 1, offset: .25 }, { transform: 'translateY(-14px) scale(1.04)', offset: .82 }, { transform: 'none', opacity: 1 }], { duration: 1300, delay: 1150, easing: 'ease-out' });
+
+            read.onclick = function () {
+                // שלב 2: כפתור פתיחת האתר באמצע המסך
+                var open = bigButton('openSite', '🎬 פתיחת האתר');
+                open.style.cssText += ';margin:auto;width:auto;padding:20px 36px;border-radius:999px;font-size:24px';
+                screen.replaceChildren(open);
+                screen.style.background = 'rgba(5,7,12,.86)';
+                play(open, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .7 }, { transform: 'scale(1)' }], { duration: 600 });
+                open.onclick = function () { cut(screen, done); };
+            };
+        };
+
+        // שלב 3: סרט אדום נמתח מצד לצד, מספריים חותכים אותו והאתר נפתח
+        function cut(screen, done) {
+            screen.replaceChildren();
+            screen.style.padding = '0';
+            screen.style.overflow = 'hidden';
+            function finish() { if (!screen.isConnected) return; screen.remove(); done(); }
+            if (still()) { finish(); return; }
+            var tape = 'position:absolute;top:50%;margin-top:-23px;height:46px;width:50%;background:linear-gradient(#ff5a5f,#e62429 45%,#a80f14);box-shadow:0 8px 18px rgba(0,0,0,.55)';
+            var right = make('div', tape + ';right:0;transform-origin:right center'), left = make('div', tape + ';left:0;transform-origin:left center');
+            right.className = left.className = 'ribbon-half';
+            var scissors = make('div', 'position:absolute;left:50%;top:50%;width:90px;height:90px;margin:-45px 0 0 -45px;font-size:72px;line-height:90px;text-align:center', '✂️');
+            scissors.id = 'ribbonScissors';
+            screen.append(right, left, scissors);
+            // הסרט נמתח מימין לשמאל
+            right.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 500, easing: 'linear', fill: 'backwards' });
+            left.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 500, delay: 500, easing: 'linear', fill: 'backwards' });
+            // המספריים עולים מלמטה וחותכים
+            scissors.animate([{ transform: 'translateY(60vh) rotate(-90deg)' }, { transform: 'translateY(48px) rotate(-90deg)', offset: .55 }, { transform: 'translateY(30px) rotate(-90deg) scale(1.25)', offset: .7 }, { transform: 'translateY(-4px) rotate(-90deg) scale(.85)', offset: .85 }, { transform: 'translateY(-30px) rotate(-90deg)' }], { duration: 1200, delay: 1100, fill: 'both', easing: 'ease-in-out' });
+            setTimeout(function () {
+                if (!screen.isConnected) return;
+                right.animate([{ transform: 'none' }, { transform: 'translate(30px,60vh) rotate(-55deg)' }], { duration: 900, fill: 'forwards', easing: 'ease-in' });
+                left.animate([{ transform: 'none' }, { transform: 'translate(-30px,60vh) rotate(55deg)' }], { duration: 900, fill: 'forwards', easing: 'ease-in' });
+                scissors.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: 200, fill: 'forwards' });
+                screen.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: 600, fill: 'forwards' });
+                setTimeout(finish, 1150);
+            }, 2100);
+        }
+
+        // הודעה גדולה: גלויה מגולגלת בסגנון סרט קולנוע, שנפתחת
+        window.showBigAnnouncement = function (message) {
+            document.getElementById('bigAnnounce')?.remove();
+            var screen = screenNode('bigAnnounce', 2000001, 'background:rgba(0,0,0,.9)');
+            var wrap = make('div', 'margin:auto;width:100%;max-width:440px');
+            function roll() { return make('div', 'position:relative;z-index:2;height:26px;margin:0 -6px;border-radius:13px;background:linear-gradient(#f6e2b3,#c79a4b 55%,#7a5520);box-shadow:0 6px 14px rgba(0,0,0,.55)'); }
+            function film() { return make('div', 'height:22px;background:#0b0b0d repeating-linear-gradient(90deg,transparent 0 8px,#f8ecd0 8px 20px,transparent 20px 28px) 0 6px/28px 10px repeat-x'); }
+            var paper = make('div', 'overflow:hidden;margin:-6px 8px;background:linear-gradient(90deg,#e8d3a2,#fff6de 12%,#fff6de 88%,#e8d3a2);color:#3b1d0a;text-align:center');
+            paper.id = 'bigPaper';
+            var inside = make('div', 'padding:6px 0');
+            var content = make('div', 'padding:18px 20px');
+            var ok = bigButton('bigOk', 'הסכמה והמשך');
+            content.append(
+                make('div', 'font-size:46px;line-height:1', '🎬'),
+                make('h2', 'font-size:23px;font-weight:900;margin:8px 0 14px', 'הודעה מיוחדת'),
+                make('p', 'font-size:20px;font-weight:800;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere', message),
+                ok);
+            content.children[2].id = 'bigText';
+            inside.append(film(), content, film());
+            paper.appendChild(inside);
+            wrap.append(roll(), paper, roll());
+            screen.appendChild(wrap);
+            document.body.appendChild(screen);
+            ok.onclick = function () { screen.remove(); };
+            // קודם רואים את הגלגול סגור, ואז הוא נפתח
+            play(wrap, [{ transform: 'translateY(-60vh) rotate(-14deg)', opacity: 0 }, { transform: 'translateY(12px) rotate(3deg)', opacity: 1, offset: .8 }, { transform: 'none' }], { duration: 700, easing: 'ease-out' });
+            play(paper, [{ maxHeight: '0px' }, { maxHeight: paper.scrollHeight + 'px' }], { duration: 1100, delay: 900, easing: 'cubic-bezier(.3,.7,.3,1)' });
+        };
+        window.closeOverlays = function () {
+            document.getElementById('firstEntry')?.remove();
+            document.getElementById('bigAnnounce')?.remove();
+        };
+    })();
+    </script>
 
     <!-- כפתור מעבר בין תצוגת טלפון לתצוגת מחשב -->
     <style>
@@ -7399,7 +7546,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '0afb458c8d5a';
+        var VERSION = '50e1c950f4d8';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
