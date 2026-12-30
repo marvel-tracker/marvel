@@ -913,8 +913,8 @@
         var RARITY = { common: { name: 'רגיל', price: 1, color: '#94a3b8' }, rare: { name: 'נדיר', price: 3, color: '#38bdf8' },
             epic: { name: 'אפי', price: 6, color: '#c084fc' }, legendary: { name: 'אגדי', price: 10, color: '#fbbf24' },
             exclusive: { name: 'בלעדי', price: 0, color: '#f43f5e' } };
-        var SHOP = { frame: {}, title: {}, color: {}, theme: {} };
-        var SHOP_NAMES = { frame: '🖼️ מסגרות', title: '🏷️ תארים', color: '🌈 צבע לשם', theme: '🎨 רקע לאתר' };
+        var SHOP = { frame: {}, title: {}, color: {}, theme: {}, effect: {} };
+        var SHOP_NAMES = { frame: '🖼️ מסגרות', title: '🏷️ תארים', color: '🌈 צבע לשם', theme: '🎨 רקע לאתר', effect: '✨ אפקט לפרופיל' };
         [['frame', 'white', 'ויבראניום', 'common'], ['frame', 'green', 'קרינת גאמה', 'common'], ['frame', 'blue', 'טסרקט', 'common'], ['frame', 'red', 'אדום סטארק', 'common'], ['frame', 'purple', 'ווקנדה', 'common'],
          ['frame', 'gold', 'חליפת איירון מן', 'rare'], ['frame', 'neon', 'קוואנטום', 'rare'], ['frame', 'portal', 'פורטל הקוסם', 'rare'], ['frame', 'mind', 'אבן התודעה', 'rare'],
          ['frame', 'fire', 'לפיד אנושי', 'epic'], ['frame', 'ice', 'יוטונהיים', 'epic'], ['frame', 'thunder', 'הברק של ת\'ור', 'epic'], ['frame', 'symbiote', 'סימביוט', 'epic'],
@@ -928,6 +928,9 @@
          ['color', 'pink', 'ורוד קוואנטום', 'rare'], ['color', 'purple', 'סגול ת\'אנוס', 'rare'], ['color', 'gold', 'זהב סטארק', 'epic'], ['color', 'silver', 'גולש הכסף', 'epic'], ['color', 'rainbow', 'הביפרוסט', 'legendary'],
          ['theme', 'red', 'רשת העכביש', 'common'], ['theme', 'ocean', 'מעמקי טאלוקאן', 'common'], ['theme', 'forest', 'מעבדת גאמה', 'rare'], ['theme', 'wakanda', 'ווקנדה', 'rare'], ['theme', 'symbiote', 'סימביוט', 'rare'],
          ['theme', 'galaxy', 'שומרי הגלקסיה', 'epic'], ['theme', 'sanctum', 'מקדש הקוסם', 'epic'], ['theme', 'royal', 'אסגארד', 'legendary']
+         , ['effect', 'snow', '❄️ סופת יוטונהיים', 'common'], ['effect', 'portal', '🌀 ניצוצות הפורטל', 'common'], ['effect', 'web', '🕸️ רשת העכביש', 'rare'], ['effect', 'stars', '🌠 כוכבי השומרים', 'rare'],
+         ['effect', 'thunder', '⚡ הברקים של ת\'ור', 'epic'], ['effect', 'fire', '🔥 להבות', 'epic'], ['effect', 'stones', '💎 אבני האינסוף', 'legendary'], ['effect', 'multiverse', '🌌 שער המולטיוורס', 'legendary'],
+         ['effect', 'crown', '👑 הכתרת המלך', 'exclusive']
         ].forEach(function(item) { SHOP[item[0]][item[1]] = { name: item[2], rarity: item[3] }; });
         function shopItem(kind, id) { return Object.prototype.hasOwnProperty.call(SHOP, kind) && Object.prototype.hasOwnProperty.call(SHOP[kind], id) ? SHOP[kind][id] : null; }
         window.shopSpent = function(owned) {
@@ -947,7 +950,7 @@
         // פריטים בלעדיים מצוירים רק אצל בעל האתר (לפי shared/owner, שרק הוא יכול לכתוב)
         window.safeStyle = function(person) {
             var style = Object.assign({}, person && person.style);
-            if (!person || !window.ownerUid || person.uid !== window.ownerUid) ['frame', 'title'].forEach(function(kind) {
+            if (!person || !window.ownerUid || person.uid !== window.ownerUid) ['frame', 'title', 'effect'].forEach(function(kind) {
                 var item = shopItem(kind, style[kind]);
                 if (item && item.rarity === 'exclusive') delete style[kind];
             });
@@ -983,6 +986,95 @@
                 badge.textContent = SHOP.title[style.title].name;
                 node.appendChild(badge);
             }
+        };
+        // אפקט לפרופיל: שכבת אנימציה מעל הכרטיס, לא חוסמת לחיצות
+        window.playEffect = function(card, id) {
+            if (!shopItem('effect', id) || !card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            var width = card.offsetWidth, height = card.offsetHeight;
+            var layer = document.createElement('div');
+            layer.className = 'profile-effect';
+            layer.dataset.effect = id;
+            layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit;direction:ltr';
+            card.style.position = 'relative';
+            card.appendChild(layer);
+            function random(min, max) { return min + Math.random() * (max - min); }
+            function add(css, text) { var node = document.createElement('div'); node.style.cssText = 'position:absolute;' + css; if (text) node.textContent = text; layer.appendChild(node); return node; }
+            function loop(node, frames, duration, more) { node.animate(frames, Object.assign({ duration: duration, iterations: Infinity, delay: -Math.random() * duration }, more)); }
+            // חלקיקים שנופלים (כלפי מטה) או עולים (כלפי מעלה)
+            function drift(count, make, up) {
+                for (var i = 0; i < count; i++) {
+                    var node = make(i), sway = random(-30, 30), from = up ? height + 20 : -30, to = up ? random(-30, height * .4) : height + 30;
+                    node.style.left = random(0, width - 14) + 'px';
+                    node.style.top = '0';
+                    loop(node, [{ transform: 'translate(0,' + from + 'px)', opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: .9, offset: .8 }, { transform: 'translate(' + sway + 'px,' + to + 'px) rotate(' + random(-90, 90) + 'deg)', opacity: 0 }], random(2600, 5200));
+                }
+            }
+            function ring(size, color, style, duration, back) {
+                var node = add('left:' + (width - size) / 2 + 'px;top:' + (110 - size / 2) + 'px;width:' + size + 'px;height:' + size + 'px;border-radius:50%;border:3px ' + style + ' ' + color + ';box-shadow:0 0 16px ' + color);
+                node.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(' + (back ? -360 : 360) + 'deg)' }], { duration: duration, iterations: Infinity });
+            }
+            function svg(inner) { var box = add('inset:0'); box.innerHTML = '<svg width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" fill="none">' + inner + '</svg>'; return box; }
+            function twinkle(count, color) {
+                for (var i = 0; i < count; i++) loop(add('left:' + random(0, width - 14) + 'px;top:' + random(0, height - 14) + 'px;color:' + color + ';font-size:' + random(8, 18) + 'px', '✦'), [{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(1.2)' }, { opacity: 0, transform: 'scale(.3)' }], random(1400, 3200));
+            }
+            if (id === 'snow') drift(34, function() { return add('font-size:' + random(10, 22) + 'px', '❄️'); });
+            if (id === 'fire') { drift(30, function() { return add('font-size:' + random(14, 30) + 'px', '🔥'); }, true); add('left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,rgba(234,88,12,.55))'); }
+            if (id === 'portal') { ring(170, '#fb923c', 'dashed', 6000); ring(196, '#f97316', 'dotted', 9000, true); drift(34, function() { return add('width:5px;height:5px;border-radius:50%;background:#fdba74;box-shadow:0 0 8px #f97316'); }, true); }
+            if (id === 'stars') {
+                twinkle(34, '#e0f2fe');
+                var shot = add('left:0;top:20px;width:90px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#fff)');
+                loop(shot, [{ transform: 'translate(-100px,0) rotate(25deg)', opacity: 1 }, { transform: 'translate(' + width + 'px,' + width * .46 + 'px) rotate(25deg)', opacity: 0, offset: .4 }, { opacity: 0 }], 2600);
+            }
+            if (id === 'web') {
+                var web = '';
+                [[0, 0, 1], [width, 0, -1]].forEach(function(corner) {
+                    var x = corner[0], side = corner[2];
+                    for (var a = 0; a <= 4; a++) { var angle = a * Math.PI / 8; web += '<path d="M' + x + ' 0L' + (x + side * Math.cos(angle) * 140) + ' ' + Math.sin(angle) * 140 + '"/>'; }
+                    [40, 75, 110].forEach(function(r) { web += '<path d="M' + (x + side * r) + ' 0Q' + (x + side * r * .62) + ' ' + r * .62 + ' ' + x + ' ' + r + '"/>'; });
+                });
+                var box = svg('<g stroke="#e5e7eb" stroke-width="1.5" opacity=".75">' + web + '</g>');
+                box.querySelectorAll('path').forEach(function(path) { path.style.strokeDasharray = '320'; path.animate([{ strokeDashoffset: 320 }, { strokeDashoffset: 0 }], { duration: 1600, fill: 'both' }); });
+                var spider = add('right:28px;top:0;display:flex;flex-direction:column;align-items:center');
+                spider.innerHTML = '<div style="width:1px;height:110px;background:#e5e7eb"></div><div style="font-size:26px">🕷️</div>';
+                spider.animate([{ transform: 'translateY(-120px)' }, { transform: 'translateY(0)' }, { transform: 'translateY(-60px)' }], { duration: 3600, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+            }
+            if (id === 'thunder') {
+                [[.12, 0], [.82, 900], [.5, 1800]].forEach(function(bolt) {
+                    var x = width * bolt[0];
+                    var box = svg('<path d="M' + x + ' 0l-18 70h20l-30 90 14-60h-18l12-100z" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>');
+                    box.style.filter = 'drop-shadow(0 0 10px #38bdf8)';
+                    box.animate([{ opacity: 0 }, { opacity: 1, offset: .05 }, { opacity: 0, offset: .3 }, { opacity: 0 }], { duration: 2700, delay: bolt[1], iterations: Infinity, fill: 'backwards' });
+                });
+                twinkle(14, '#7dd3fc');
+            }
+            if (id === 'stones') {
+                ['#a855f7', '#3b82f6', '#ef4444', '#f97316', '#22c55e', '#eab308'].forEach(function(color, i) {
+                    var stone = add('left:' + (width / 2 - 9) + 'px;top:' + (101) + 'px;width:18px;height:18px;border-radius:5px;background:' + color + ';box-shadow:0 0 14px 4px ' + color), frames = [];
+                    for (var step = 0; step <= 24; step++) { var angle = (step / 24 + i / 6) * Math.PI * 2; frames.push({ transform: 'translate(' + Math.cos(angle) * 105 + 'px,' + Math.sin(angle) * 62 + 'px) rotate(45deg)' }); }
+                    stone.animate(frames, { duration: 5000, iterations: Infinity });
+                });
+                twinkle(16, '#fde68a');
+            }
+            if (id === 'multiverse') {
+                ring(160, '#a855f7', 'solid', 7000); ring(188, '#38bdf8', 'dashed', 5000, true); ring(218, '#f472b6', 'dotted', 9000);
+                drift(30, function(i) { return add('width:' + random(4, 9) + 'px;height:' + random(10, 18) + 'px;background:' + ['#a855f7', '#38bdf8', '#f472b6'][i % 3]); }, true);
+            }
+            if (id === 'crown') { drift(18, function() { return add('font-size:' + random(14, 28) + 'px', '👑'); }); twinkle(30, '#fde047'); }
+        };
+        // תצוגה לפני קנייה
+        window.previewEffect = function(id) {
+            document.getElementById('effectPreview')?.remove();
+            var view = document.createElement('div');
+            view.id = 'effectPreview';
+            view.dir = 'rtl';
+            view.style.cssText = 'position:fixed;inset:0;z-index:1000003;background:rgba(0,0,0,.9);display:flex;padding:16px';
+            view.innerHTML = '<div style="margin:auto;width:100%;max-width:340px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:24px;color:#fff;text-align:center">' +
+                '<div style="width:130px;height:130px;margin:0 auto 12px;border-radius:50%;border:2px solid #e62429;background:#0b0f19;display:flex;align-items:center;justify-content:center;font-size:54px">👤</div>' +
+                '<div style="font-size:24px;font-weight:900;margin-bottom:6px">כך זה ייראה</div><p style="color:#94a3b8;font-weight:700;margin-bottom:60px">כשמישהו פותח את הפרופיל שלך</p>' +
+                '<button type="button" id="effectClose" style="width:100%;padding:12px;border-radius:10px;background:#334155;color:#fff;font-weight:800">סגירה</button></div>';
+            view.querySelector('#effectClose').onclick = function() { view.remove(); };
+            document.body.appendChild(view);
+            window.playEffect(view.firstChild, id);
         };
         window.paintStyle = function() {
             var style = window.myStyle();
@@ -1024,8 +1116,10 @@
                 tab.className = 'shop-tab';
                 tab.dataset.kind = name;
                 tab.onclick = function() { window.openShop(name); };
+                if (name === 'effect') tab.style.gridColumn = '1 / -1';
                 tabs.appendChild(tab);
             });
+            tabs.id = 'shopTabs';
             var grid = make('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px');
             Object.keys(SHOP[kind]).filter(function(id) { return isOwner || SHOP[kind][id].rarity !== 'exclusive'; })
                 .sort(function(a, b) { return (SHOP[kind][b].rarity === 'exclusive') - (SHOP[kind][a].rarity === 'exclusive'); })
@@ -1039,7 +1133,8 @@
                 if (kind === 'frame') { var face = make('div', 'width:46px;height:46px;border-radius:50%;border:2px solid #e62429;display:flex;align-items:center;justify-content:center', '👤'); window.frameAvatar(face, { frame: id }); show.appendChild(face); }
                 else if (kind === 'title') show.textContent = item.name.split(' ')[0];
                 else if (kind === 'color') window.styledName(show, 'השם שלך', { color: id });
-                else { var sample = make('div', 'width:90px;height:48px;border-radius:10px;border:1px solid #475569'); sample.className = 'theme-' + id; show.appendChild(sample); }
+                else if (kind === 'theme') { var sample = make('div', 'width:90px;height:48px;border-radius:10px;border:1px solid #475569'); sample.className = 'theme-' + id; show.appendChild(sample); }
+                else { var look = make('button', 'padding:10px 14px;border-radius:12px;background:#262b3a;color:#fff;font-weight:800', item.name.split(' ')[0] + ' ▶ תצוגה'); look.type = 'button'; look.className = 'effect-look'; look.onclick = function() { window.previewEffect(id); }; show.appendChild(look); }
                 var buy = make('button', 'width:100%;padding:8px;border-radius:10px;font-weight:900;color:#fff');
                 buy.type = 'button';
                 if (on) { buy.textContent = '✓ בשימוש (להסרה)'; buy.style.background = '#15803d'; }
@@ -4422,6 +4517,7 @@
             card.appendChild(close);
             view.appendChild(card);
             modal.appendChild(view);
+            window.playEffect(card, window.safeStyle(person).effect);
         }
         function clickableAvatar(person, size) {
             const button = el('button', 'flex-shrink:0;border-radius:50%;cursor:pointer');
@@ -5953,12 +6049,14 @@
             { title: 'תצוגת טלפון / מחשב', text: 'מחליף את צורת התצוגה של האתר.', find: one('#viewToggle') },
             { title: 'הפרופיל שלי', text: 'שינוי שם ותמונה, הזמן שהייתם באתר, והתנתקות.', find: one('#accountProfileToggle') },
             { title: 'חנות 🛒', text: 'במטבעות קונים מסגרות, תארים, צבע לשם ורקע לאתר. ככל שהפריט נדיר יותר, הוא יקר יותר.', find: one('#shopBtn') },
+            { title: 'בתוך החנות', text: 'כאן בוחרים קטגוריה: מסגרות, תארים, צבע לשם, רקע, ואפקט שמופיע כשמישהו צופה בפרופיל שלכם.', find: one('#shopTabs'), shop: true },
             { title: 'צ׳אט', text: 'שולחים בקשת חברות ומתכתבים עם חברים.', find: one('#chatBtn') },
             { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שיוצר חשבון דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
             { title: 'הצעות ובאגים', text: 'יש רעיון או תקלה? שולחים מכאן למנהל.', find: one('#feedbackBtn') },
             { title: 'מרכז עזרה', text: 'שאלה על האתר? לוחצים כאן. אפשר גם להפעיל מכאן את הסיור שוב.', find: one('#helpBtn') }
         ];
-        var tour = null, at = 0, openedMovie = false, openedChat = false;
+        var tour = null, at = 0, openedMovie = false, openedChat = false, openedShop = false;
+        function closeShopStep() { if (openedShop) document.getElementById('shopModal')?.remove(); openedShop = false; }
         function closeChatStep() { if (openedChat) document.getElementById('chatClose')?.click(); openedChat = false; }
         function closeMovie() { if (openedMovie && window.closeModal) window.closeModal(); openedMovie = false; }
         function endTour() {
@@ -5967,6 +6065,7 @@
             tour = null;
             closeMovie();
             closeChatStep();
+            closeShopStep();
             cancelAnimationFrame(frame);
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
@@ -6014,6 +6113,8 @@
             var step = STEPS[at];
             closeMovie();
             closeChatStep();
+            closeShopStep();
+            if (step.shop) { window.openShop(); openedShop = true; }
             if (step.chat) { document.getElementById('chatBtn').click(); openedChat = true; }
             if (step.movie) {
                 var first = document.querySelector('#moviesGrid [onclick*="toggleWatched"]:not([hidden])');
@@ -6074,7 +6175,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'cbf1c602f375';
+        var VERSION = '78ef7175509d';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
