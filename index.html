@@ -3199,6 +3199,7 @@
                 '<div style="display:flex;gap:8px;margin-top:10px">' +
                 '<button type="button" id="announceSmall" style="flex:1;padding:11px 6px;border-radius:10px;color:#fff;font-weight:800;border:2px solid #334155">📢 רגילה (קטנה)</button>' +
                 '<button type="button" id="announceBig" style="flex:1;padding:11px 6px;border-radius:10px;color:#fff;font-weight:800;border:2px solid #334155">📜 גדולה (גלויה)</button></div>' +
+                '<button type="button" id="announcePreview" style="' + button + 'background:#7c2d12">👁️ תצוגה מקדימה (רק אצלי)</button>' +
                 '<button type="button" id="announceSend" style="' + button + 'background:#e62429">שליחה לכולם</button>' +
                 '<button type="button" id="announceClose" style="' + button + 'background:#334155">סגירה</button></div>';
             document.body.appendChild(modal);
@@ -3220,6 +3221,10 @@
             sizes[0].onclick = function() { choose(false); };
             sizes[1].onclick = function() { choose(true); };
             choose(false);
+            modal.querySelector('#announcePreview').onclick = function() {
+                var text = modal.querySelector('#announceText').value.trim() || 'כאן תופיע ההודעה שלכם';
+                if (big) window.showBigAnnouncement(text); else showToast('📢 ' + text, 'fas fa-eye text-sky-400');
+            };
             modal.querySelector('#announceSend').onclick = function() {
                 var text = modal.querySelector('#announceText').value.trim();
                 if (!text) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
@@ -6733,105 +6738,216 @@
             setTimeout(finish, 8000); // אם הדפדפן עצר את הציור (למשל עברו ללשונית אחרת)
         }
 
-        // הודעה גדולה: מגילת קלף עם גלילים שמתגלגלים ומתדקקים, וחותם שעווה שנשבר
+        // הודעה גדולה: קלף מגולגל שקשור בסרט, על שולחן עץ. הפפיון נפתח והקלף נפרש
+        function sheet(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; }
+        // טקסטורות שמצוירות פעם אחת: קלף ישן ועץ
+        function parchmentTexture(w, h) {
+            var c = sheet(w, h), g = c.getContext('2d');
+            g.fillStyle = '#ead6a6'; g.fillRect(0, 0, w, h);
+            // כתמים רכים בגדלים שונים, מרעש שמוגדל
+            [[9, 12, .5], [24, 28, .32], [90, 110, .22]].forEach(function (layer) {
+                var small = sheet(layer[0], layer[1]), sg = small.getContext('2d'), img = sg.createImageData(layer[0], layer[1]);
+                for (var i = 0; i < img.data.length; i += 4) {
+                    var light = Math.random() > .5;
+                    img.data[i] = light ? 255 : 128; img.data[i + 1] = light ? 244 : 84; img.data[i + 2] = light ? 214 : 34; img.data[i + 3] = Math.random() * 255 * layer[2];
+                }
+                sg.putImageData(img, 0, 0);
+                g.imageSmoothingQuality = 'high';
+                g.drawImage(small, 0, 0, w, h);
+            });
+            // סיבי נייר
+            for (var f = 0; f < w * h / 220; f++) {
+                var x = Math.random() * w, y = Math.random() * h, ang = Math.random() * 6.3, len = 2 + Math.random() * 7;
+                g.strokeStyle = Math.random() > .5 ? 'rgba(120,80,30,.16)' : 'rgba(255,248,225,.3)';
+                g.lineWidth = .6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(ang + 1) * len / 2, y + Math.sin(ang + 1) * len / 2, x + Math.cos(ang) * len, y + Math.sin(ang) * len); g.stroke();
+            }
+            for (var d = 0; d < w * h / 900; d++) { g.fillStyle = 'rgba(92,56,18,' + Math.random() * .35 + ')'; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random(), 1 + Math.random()); }
+            // קצוות כהים ושרופים
+            [[0, 0, 34, 0], [w, 0, w - 34, 0]].forEach(function (e) {
+                var burn = g.createLinearGradient(e[0], e[1], e[2], e[3]);
+                burn.addColorStop(0, 'rgba(84,44,8,.8)'); burn.addColorStop(.35, 'rgba(130,80,24,.3)'); burn.addColorStop(1, 'rgba(130,80,24,0)');
+                g.fillStyle = burn; g.fillRect(0, 0, w, h);
+            });
+            // קיפולים ישנים
+            [.34, .68].forEach(function (k) {
+                var y = h * k, fold = g.createLinearGradient(0, y - 7, 0, y + 7);
+                fold.addColorStop(0, 'rgba(120,80,30,0)'); fold.addColorStop(.45, 'rgba(120,80,30,.17)'); fold.addColorStop(.55, 'rgba(255,250,230,.4)'); fold.addColorStop(1, 'rgba(255,250,230,0)');
+                g.fillStyle = fold; g.fillRect(0, y - 7, w, 14);
+            });
+            return c;
+        }
+        function woodTexture(w, h) {
+            var c = sheet(w, h), g = c.getContext('2d');
+            for (var x = 0; x < w;) {
+                var wide = 90 + Math.random() * 90, tone = 34 + Math.random() * 16;
+                g.fillStyle = 'rgb(' + Math.round(tone * 1.9) + ',' + Math.round(tone) + ',' + Math.round(tone * .48) + ')';
+                g.fillRect(x, 0, wide, h);
+                for (var n = 0; n < wide / 2.6; n++) {
+                    var gx = x + Math.random() * wide, wave = 3 + Math.random() * 9, shift = Math.random() * 6;
+                    g.strokeStyle = Math.random() > .3 ? 'rgba(20,8,2,' + (.08 + Math.random() * .3) + ')' : 'rgba(255,190,120,.09)';
+                    g.lineWidth = .5 + Math.random() * 1.8; g.beginPath();
+                    for (var y = 0; y <= h + 20; y += 20) g.lineTo(gx + Math.sin(y / 130 + shift) * wave, y);
+                    g.stroke();
+                }
+                g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x, 0, 2, h);
+                g.fillStyle = 'rgba(255,200,140,.1)'; g.fillRect(x + 2, 0, 1, h);
+                x += wide;
+            }
+            return c;
+        }
+        // גליל נייר בתלת־ממד: הטקסטורה מסתובבת סביבו, אור מלמעלה, וספירלה בקצוות
+        function drawRoll(g, tex, x, y, w, d, turned) {
+            var r = d / 2, around = Math.PI * d;
+            for (var i = 0; i < d; i++) {
+                var angle = Math.asin(Math.max(-1, Math.min(1, (i + .5 - r) / r)));
+                var v = ((angle / Math.PI + .5) * around / 2 + turned) % (tex.height - 3);
+                var jag = Math.sin(i * .9) * .7 + Math.sin(i * .31) * .9;
+                g.drawImage(tex, 0, (v + tex.height - 3) % (tex.height - 3), tex.width, 2, x + jag, y + i, w - jag * 2, 1.6);
+            }
+            var light = g.createLinearGradient(0, y, 0, y + d);
+            [[0, 'rgba(50,26,4,.75)'], [.14, 'rgba(90,54,14,.25)'], [.32, 'rgba(255,250,232,.45)'], [.52, 'rgba(120,80,30,.08)'], [.78, 'rgba(70,40,8,.5)'], [1, 'rgba(24,10,0,.9)']].forEach(function (s) { light.addColorStop(s[0], s[1]); });
+            g.fillStyle = light; g.fillRect(x, y, w, d);
+            [x, x + w].forEach(function (ex, side) {
+                g.save(); g.translate(ex, y + r); g.scale(.34, 1);
+                var cap = g.createRadialGradient(-r * .2, -r * .3, 1, 0, 0, r);
+                cap.addColorStop(0, '#f6e3b4'); cap.addColorStop(1, '#8a6128');
+                g.fillStyle = cap; g.beginPath(); g.arc(0, 0, r, 0, 6.3); g.fill();
+                // שכבות הנייר המגולגל
+                g.beginPath();
+                for (var t = 0; t < 1; t += .004) { var a = t * Math.PI * 2 * Math.max(2.5, d / 13) * (side ? 1 : -1) + turned / r, rr = r * (.12 + t * .86); g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+                g.strokeStyle = 'rgba(74,44,8,.85)'; g.lineWidth = 1.7; g.stroke();
+                g.fillStyle = '#2a1604'; g.beginPath(); g.arc(0, 0, r * .12, 0, 6.3); g.fill();
+                g.restore();
+            });
+        }
+        // סרט סאטן עם פפיון. untie: ‏0 קשור, 1 פתוח לגמרי
+        function drawRibbon(g, cx, cy, d, untie) {
+            var fall = Math.max(0, (untie - .55) / .45), loose = Math.min(1, untie / .55), r = d / 2;
+            function satin(x0, y0, x1, y1) {
+                var m = g.createLinearGradient(x0, y0, x1, y1);
+                ['#5c0308', '#c4121a', '#ff6b70', '#b50f16', '#e42a31', '#4a0206'].forEach(function (c, i) { m.addColorStop(i / 5, c); });
+                return m;
+            }
+            g.save();
+            g.globalAlpha = 1 - fall * fall;
+            g.translate(cx + fall * 46, cy + fall * fall * 260);
+            g.rotate(fall * .9);
+            g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 8; g.shadowOffsetY = 5;
+            // הפס שמקיף את הגליל
+            if (fall < .3) {
+                g.fillStyle = satin(-15, 0, 15, 0);
+                g.beginPath(); g.moveTo(-15, -r - 2); g.quadraticCurveTo(0, -r - 6, 15, -r - 2); g.quadraticCurveTo(12, 0, 15, r + 2); g.quadraticCurveTo(0, r + 6, -15, r + 2); g.quadraticCurveTo(-12, 0, -15, -r - 2); g.fill();
+            }
+            [-1, 1].forEach(function (way) {
+                // זנבות שמתארכים כשמושכים אותם
+                var long = 58 + loose * 62, out = 30 + loose * 58;
+                g.fillStyle = satin(0, 0, way * out, long);
+                g.beginPath(); g.moveTo(way * 2, 2); g.bezierCurveTo(way * 26, 14, way * (out - 22), long * .5, way * out, long);
+                g.lineTo(way * (out - 9), long - 9); g.lineTo(way * (out - 19), long + 3); g.bezierCurveTo(way * (out - 36), long * .56, way * 8, 28, way * -5, 9); g.fill();
+                // לולאות הפפיון, מתכווצות כשהקשר נפתח
+                var k = 1 - loose;
+                if (k > .03) {
+                    g.save(); g.scale(k, k * (1 - loose * .4)); g.rotate(way * loose * .7);
+                    g.fillStyle = satin(0, -34, way * 66, 20);
+                    g.beginPath(); g.moveTo(0, -4); g.bezierCurveTo(way * 22, -40, way * 70, -40, way * 66, -6); g.bezierCurveTo(way * 63, 22, way * 26, 18, 0, 6); g.fill();
+                    g.shadowColor = 'transparent';
+                    g.fillStyle = 'rgba(46,0,4,.7)';
+                    g.beginPath(); g.moveTo(way * 8, -2); g.bezierCurveTo(way * 24, -22, way * 52, -22, way * 50, -6); g.bezierCurveTo(way * 46, 6, way * 26, 6, way * 8, 3); g.fill();
+                    g.strokeStyle = 'rgba(255,170,170,.55)'; g.lineWidth = 1.5;
+                    g.beginPath(); g.moveTo(way * 16, -27); g.quadraticCurveTo(way * 48, -37, way * 61, -14); g.stroke();
+                    g.restore();
+                }
+            });
+            if (loose < .95) {
+                g.fillStyle = satin(-12, -10, 12, 12);
+                g.beginPath(); g.ellipse(0, 0, 12 * (1 - loose * .6), 11 * (1 - loose * .5), 0, 0, 6.3); g.fill();
+            }
+            g.restore();
+        }
+
         window.showBigAnnouncement = function (message) {
             document.getElementById('bigAnnounce')?.remove();
-            var screen = screenNode('bigAnnounce', 2000001, 'background:radial-gradient(circle at 50% 42%,#4a2716 0,#160b08 52%,#000 100%)');
-            function noise(freq, alpha) { return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='" + freq + "' numOctaves='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .36 0 0 0 0 .22 0 0 0 0 .07 0 0 0 " + alpha + " 0'/></filter><rect width='220' height='220' filter='url(#n)'/></svg>") + '")'; }
-            var grain = noise(.85, .24), stains = noise(.022, .4);
-            var rays = make('div', 'position:fixed;left:50%;top:50%;width:160vmax;height:160vmax;margin:-80vmax 0 0 -80vmax;pointer-events:none;opacity:.4;background:repeating-conic-gradient(rgba(251,191,36,.14) 0 6deg,transparent 6deg 19deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 60%);mask:radial-gradient(circle,#000 0,transparent 60%)');
-            var wrap = make('div', 'position:relative;z-index:1;margin:auto;width:100%;max-width:440px;flex-shrink:0;filter:drop-shadow(0 26px 30px rgba(0,0,0,.65))');
-            function roll() {
-                var rod = make('div', 'position:relative;z-index:2;height:34px;margin:0 6px;border-radius:40% 40% 40% 40%/50%;background:linear-gradient(rgba(70,40,8,.75),rgba(255,248,222,.25) 24%,rgba(255,255,255,.45) 32%,rgba(90,52,12,.15) 62%,rgba(45,24,4,.85)),' + grain + ',#dcbb7c;box-shadow:0 6px 12px rgba(0,0,0,.5)');
-                ['left', 'right'].forEach(function (side) {
-                    // קצה הגליל: ספירלה של נייר מגולגל, ומוט עץ
-                    rod.appendChild(make('span', 'position:absolute;top:0;bottom:0;' + side + ':-3px;width:13px;border-radius:50%;background:repeating-radial-gradient(ellipse at center,#f4deae 0 1.5px,#9a7234 1.5px 3px);box-shadow:inset 0 0 4px rgba(60,30,0,.7)'));
-                    rod.appendChild(make('span', 'position:absolute;top:50%;margin-top:-9px;' + side + ':-17px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#d9a066,#7a4520 55%,#32170a);box-shadow:0 3px 6px rgba(0,0,0,.6)'));
-                });
-                return rod;
+            if (!document.getElementById('scrollFont')) {
+                var font = document.createElement('link');
+                font.id = 'scrollFont'; font.rel = 'stylesheet';
+                font.href = 'https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;900&display=swap';
+                document.head.appendChild(font);
             }
-            var rods = [roll(), roll()];
-            function film() { return make('div', 'height:19px;border-radius:2px;background:#1b130d repeating-linear-gradient(90deg,transparent 0 7px,#e9d3a0 7px 16px,transparent 16px 23px) 0 5px/23px 9px repeat-x;opacity:.88'); }
-            var edge = [];
-            for (var e = 0; e <= 24; e++) edge.push((Math.random() * 1.3).toFixed(2) + '% ' + (e / 24 * 100).toFixed(1) + '%');
-            for (var f = 24; f >= 0; f--) edge.push((100 - Math.random() * 1.3).toFixed(2) + '% ' + (f / 24 * 100).toFixed(1) + '%');
-            var paper = make('div', 'position:relative;overflow:hidden;margin:-9px 20px;color:#3b1d0a;text-align:center;clip-path:polygon(' + edge.join(',') + ');background:linear-gradient(90deg,rgba(110,68,18,.55),transparent 11%,transparent 89%,rgba(110,68,18,.55)),' + grain + ',' + stains + ',#f3e2b6');
+            var serif = '"Frank Ruhl Libre",David,"Times New Roman",serif';
+            var screen = screenNode('bigAnnounce', 2000001, 'background:#1a0d05');
+            var table = sheet(window.innerWidth, window.innerHeight);
+            table.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+            table.getContext('2d').drawImage(woodTexture(table.width, table.height), 0, 0);
+            // אור של נר שמרצד על השולחן
+            var candle = make('div', 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,rgba(255,190,90,.22) 0,rgba(0,0,0,.25) 45%,rgba(0,0,0,.86) 100%)');
+            var wrap = make('div', 'position:relative;z-index:1;margin:auto;width:100%;max-width:420px;flex-shrink:0;padding:16px 0');
+            var page = make('div', 'position:relative;margin:0 22px');
+            var paper = make('div', 'position:relative;overflow:hidden;color:#2f1a0a;text-align:center;background-size:100% 100%');
             paper.id = 'bigPaper';
-            var inside = make('div', 'padding:16px 14px');
-            var content = make('div', 'margin:10px 0;padding:18px 14px;border:2px solid rgba(122,74,20,.75);outline:1px solid rgba(122,74,20,.6);outline-offset:4px;border-radius:5px');
-            var icon = make('div', 'font-size:50px;line-height:1', '🎬');
-            var heading = make('h2', 'font-size:32px;font-weight:900;margin:6px 0 2px;letter-spacing:2px;color:#7c1013;font-family:Georgia,"Times New Roman",serif;text-shadow:0 1px 0 rgba(255,250,230,.8)', 'הודעה');
-            var divider = make('div', 'color:#8a5a1c;font-size:14px;letter-spacing:8px;margin-bottom:12px', '✦ ✦ ✦');
-            var text = make('p', 'font-size:21px;font-weight:800;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;font-family:Georgia,"Times New Roman",serif', message);
+            var content = make('div', 'padding:38px 30px 34px');
+            var heading = make('h2', 'font-size:40px;font-weight:900;margin:0;color:#6d1210;font-family:' + serif, 'הודעה');
+            var flourish = svg('svg', { viewBox: '0 0 200 24', width: 170, height: 20 });
+            flourish.style.cssText = 'display:block;margin:2px auto 16px';
+            svg('path', { d: 'M8 12 C40 -2 66 26 92 12 M192 12 C160 -2 134 26 108 12 M100 5 L106 12 L100 19 L94 12 Z', fill: 'none', stroke: '#7a4a14', 'stroke-width': 1.8, 'stroke-linecap': 'round' }, flourish);
+            var text = make('p', 'font-size:23px;font-weight:500;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;text-shadow:0 0 1px rgba(60,30,8,.45);font-family:' + serif, message);
             text.id = 'bigText';
-            var ok = bigButton('bigOk', 'הסכמה והמשך');
-            content.append(icon, heading, divider, text, ok);
-            inside.append(film(), content, film());
-            // צל שהגלילים מטילים על הקלף
-            var shade = make('div', 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(80,45,8,.6),transparent 34px,transparent calc(100% - 34px),rgba(80,45,8,.6))');
-            paper.append(inside, shade);
-            var seal = make('div', 'position:absolute;z-index:3;left:50%;top:0;width:86px;height:86px;margin:-17px 0 0 -43px;pointer-events:none;opacity:0;filter:drop-shadow(0 6px 6px rgba(0,0,0,.6))');
-            var wax = 'M50 3 C62 1 66 10 76 12 C90 16 88 28 95 38 C101 49 91 55 93 66 C94 80 80 80 73 89 C65 99 56 91 46 96 C33 100 29 89 19 85 C7 80 12 68 6 58 C0 46 11 41 9 30 C9 18 22 18 28 10 C36 1 42 8 50 3 Z';
-            ['inset(0 50% 0 0)', 'inset(0 0 0 50%)'].forEach(function (half, i) {
-                var piece = svg('svg', { viewBox: '0 0 100 100', width: 86, height: 86 });
-                piece.style.cssText = 'position:absolute;inset:0;clip-path:' + half;
-                var id = 'wax' + i + Math.random().toString(36).slice(2, 6);
-                var grad = svg('radialGradient', { id: id, cx: .36, cy: .3, r: .8 }, svg('defs', {}, piece));
-                [[0, '#e4464b'], [.45, '#a80f16'], [1, '#4d0308']].forEach(function (st) { svg('stop', { offset: st[0], 'stop-color': st[1] }, grad); });
-                svg('path', { d: wax, fill: 'url(#' + id + ')' }, piece);
-                svg('circle', { cx: 50, cy: 50, r: 30, fill: 'none', stroke: '#5c0509', 'stroke-width': 4 }, piece);
-                svg('circle', { cx: 49, cy: 49, r: 30, fill: 'none', stroke: '#ff8d8f', 'stroke-width': 1.2, opacity: .6 }, piece);
-                svg('path', { d: 'M50 30 L55 44 L70 44 L58 53 L63 68 L50 59 L37 68 L42 53 L30 44 L45 44 Z', fill: '#6d070c', stroke: '#ff9a9c', 'stroke-width': .9 }, piece);
-                svg('ellipse', { cx: 33, cy: 21, rx: 13, ry: 6, fill: '#fff', opacity: .28, transform: 'rotate(-28 33 21)' }, piece);
-                seal.appendChild(piece);
-            });
-            wrap.append(rods[0], paper, rods[1], seal);
-            screen.append(rays, wrap);
+            var ok = make('button', 'display:block;width:100%;margin-top:26px;padding:15px;border-radius:10px;cursor:pointer;border:1px solid #3d0507;color:#ffe9c4;font-weight:900;font-size:20px;font-family:' + serif + ';background:linear-gradient(#a8181c,#6d0a0e);box-shadow:inset 0 1px 0 rgba(255,190,170,.45),inset 0 -3px 8px rgba(0,0,0,.35),0 4px 10px rgba(50,20,0,.45)', 'הסכמה והמשך');
+            ok.id = 'bigOk'; ok.type = 'button';
+            content.append(heading, flourish, text, ok);
+            var shade = make('div', 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(70,38,6,.6),transparent 30px,transparent calc(100% - 44px),rgba(70,38,6,.65))');
+            paper.append(content, shade);
+            page.style.filter = 'drop-shadow(0 18px 16px rgba(0,0,0,.6))';
+            page.appendChild(paper);
+            var topCurl = sheet(1, 1), roll = sheet(1, 1), tie = sheet(1, 1);
+            topCurl.style.cssText = 'display:block;position:relative;z-index:2;margin:0 auto -12px';
+            roll.style.cssText = 'display:block;position:relative;z-index:2;margin:-15px auto 0';
+            roll.id = 'bigRoll';
+            tie.style.cssText = 'position:absolute;z-index:3;left:50%;transform:translateX(-50%);pointer-events:none';
+            wrap.append(topCurl, page, roll, tie);
+            screen.append(table, candle, wrap);
             document.body.appendChild(screen);
             ok.onclick = function () { screen.remove(); };
-            if (still()) return;
-            play(screen, [{ opacity: 0 }, { opacity: 1 }], { duration: 350 });
-            rays.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 40000, iterations: Infinity });
-            var full = paper.scrollHeight;
-            // כשהמגילה סגורה הגלילים עבים, וככל שהקלף נפרש הם מתדקקים ומסתובבים
-            function unroll(p) {
-                paper.style.maxHeight = (18 + (full - 18) * p) + 'px';
-                rods.forEach(function (rod, i) {
-                    rod.style.height = (62 - 28 * p) + 'px';
-                    rod.style.backgroundPosition = '0 0,0 ' + (i ? 1 : -1) * p * 520 + 'px';
-                });
+
+            var W = page.clientWidth, full = content.offsetHeight, ratio = Math.min(2, window.devicePixelRatio || 1);
+            var tex = parchmentTexture(Math.round(W), Math.max(420, Math.round(full)));
+            paper.style.backgroundImage = 'url(' + tex.toDataURL('image/jpeg', .9) + ')';
+            // קצוות קרועים בצדדים
+            var edge = [];
+            for (var e = 0; e <= 40; e++) edge.push((Math.random() * 1.1).toFixed(2) + '% ' + (e * 2.5) + '%');
+            for (var f = 40; f >= 0; f--) edge.push((100 - Math.random() * 1.1).toFixed(2) + '% ' + (f * 2.5) + '%');
+            paper.style.clipPath = 'polygon(' + edge.join(',') + ')';
+            var RW = W + 8, BOX = RW + 40;
+            function canvasSize(c, w, h) {
+                c.width = w * ratio; c.height = h * ratio; c.style.width = w + 'px'; c.style.height = h + 'px';
+                var g = c.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0); return g;
             }
-            unroll(0);
-            play(wrap, [{ transform: 'perspective(900px) translate(0,-70vh) rotateX(70deg) rotate(-24deg)', opacity: 0 }, { transform: 'perspective(900px) translate(0,26px) rotateX(-14deg) rotate(5deg)', opacity: 1, offset: .68 }, { transform: 'perspective(900px) translate(0,-10px) rotateX(7deg) rotate(-2deg)', offset: .84 }, { transform: 'none' }], { duration: 1100, easing: 'ease-out' });
-            seal.animate([{ opacity: 1 }, { opacity: 1, transform: 'scale(1)', offset: .55 }, { opacity: 1, transform: 'rotate(-7deg) scale(1.07)', offset: .7 }, { opacity: 1, transform: 'rotate(7deg) scale(1.1)', offset: .85 }, { opacity: 1, transform: 'scale(1.16)' }], { duration: 1700, fill: 'backwards' });
-            Array.prototype.forEach.call(seal.children, function (half, i) {
-                var way = i ? 1 : -1;
-                half.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + way * 26 + 'px,-12px) rotate(' + way * 18 + 'deg)', opacity: 1, offset: .22 }, { transform: 'translate(' + way * 120 + 'px,260px) rotate(' + way * 190 + 'deg)', opacity: 0 }], { duration: 1000, delay: 1700, fill: 'both', easing: 'cubic-bezier(.3,.3,.7,.9)' });
-            });
-            seal.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 1000, delay: 1700 });
-            for (var c = 0; c < 22; c++) {
-                var crumb = make('span', 'position:absolute;left:50%;top:28px;z-index:4;width:' + (3 + c % 4 * 2) + 'px;height:' + (3 + c % 3 * 2) + 'px;border-radius:40%;opacity:0;pointer-events:none;background:' + (c % 3 ? '#a80f16' : '#5c0509'));
-                wrap.appendChild(crumb);
-                var cx = (Math.random() - .5) * 220;
-                crumb.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + cx * .6 + 'px,' + (-20 - Math.random() * 50) + 'px) rotate(150deg)', opacity: 1, offset: .3 }, { transform: 'translate(' + cx + 'px,' + (150 + Math.random() * 140) + 'px) rotate(500deg)', opacity: 0 }], { duration: 900 + Math.random() * 500, delay: 1700 });
+            function render(p, untie) {
+                var d = Math.round(92 - 58 * p), height = full * p;
+                paper.style.maxHeight = height + 'px';
+                drawRoll(canvasSize(roll, BOX, d), tex, 20, 0, RW, d, height);
+                drawRoll(canvasSize(topCurl, BOX, 24), tex, 20, 0, RW, 24, 40);
+                topCurl.style.visibility = p > .02 ? 'visible' : 'hidden';
+                if (untie < 1) {
+                    var tg = canvasSize(tie, 300, 460);
+                    drawRibbon(tg, 150, 100, 92, untie);
+                    tie.style.top = (roll.offsetTop + d / 2 - 100) + 'px';
+                } else tie.style.display = 'none';
             }
+            if (still()) { render(1, 1); paper.style.maxHeight = 'none'; return; }
+            render(0, 0);
+            play(screen, [{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+            candle.animate([{ opacity: 1 }, { opacity: .84 }, { opacity: .97 }, { opacity: .8 }, { opacity: 1 }], { duration: 2300, iterations: Infinity });
+            // הקלף המגולגל נופל על השולחן וקופץ קלות
+            play(wrap, [{ transform: 'translateY(-75vh) rotate(-19deg)', easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: 'translateY(0) rotate(3deg)', offset: .62, easing: 'ease-out' }, { transform: 'translateY(-26px) rotate(-1.5deg)', offset: .78, easing: 'ease-in' }, { transform: 'translateY(0) rotate(.6deg)', offset: .9 }, { transform: 'none' }], { duration: 1100 });
             var began = performance.now();
+            function ease(t) { t = Math.max(0, Math.min(1, t)); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
             (function frame(now) {
                 if (!screen.isConnected) return;
-                var x = Math.max(0, Math.min(1, ((now || began) - began - 1900) / 1800));
-                if (x >= 1) { paper.style.maxHeight = 'none'; rods.forEach(function (rod) { rod.style.height = '34px'; }); return; }
-                unroll(x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+                var t = Math.max(0, (now || began) - began), open = ease((t - 2900) / 2100);
+                render(open, ease((t - 1500) / 1300));
+                if (open >= 1) { paper.style.maxHeight = 'none'; return; }
                 requestAnimationFrame(frame);
             })(began);
-            [icon, heading, divider, text, ok].forEach(function (node, i) {
-                play(node, [{ opacity: 0, filter: 'blur(5px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 650, delay: 2900 + i * 240 });
-            });
-            // אבק זהב שעולה לאט באור
-            for (var n = 0; n < 40; n++) {
-                var mote = make('span', 'position:fixed;left:' + Math.random() * 100 + '%;top:' + (30 + Math.random() * 70) + '%;width:' + (2 + n % 3) + 'px;height:' + (2 + n % 3) + 'px;border-radius:50%;background:#ffe9a8;box-shadow:0 0 8px 2px rgba(251,191,36,.7);pointer-events:none;opacity:0');
-                screen.appendChild(mote);
-                mote.animate([{ transform: 'translate(0,0)', opacity: 0 }, { opacity: .9, offset: .4 }, { transform: 'translate(' + (Math.random() - .5) * 80 + 'px,-' + (80 + Math.random() * 160) + 'px)', opacity: 0 }], { duration: 3500 + Math.random() * 3500, delay: 1800 + Math.random() * 3000, iterations: Infinity });
-            }
         };
         window.closeOverlays = function () {
             document.getElementById('firstEntry')?.remove();
@@ -8042,7 +8158,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '9dcd8c328588';
+        var VERSION = '55a267081c7f';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
