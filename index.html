@@ -1384,7 +1384,7 @@
             chatSettings = Object.assign({}, chatSettings, { coinsSeen: (chatSettings.coins || []).length });
             writeStored('settings', chatSettings);
         };
-        var INTRO_ROUND = 2; // להעלות במספר = כולם רואים שוב את הכניסה הראשונה
+        var INTRO_ROUND = 3; // להעלות במספר = כולם רואים שוב את הכניסה הראשונה
         window.introSeen = function() { return (chatSettings.introRound || 0) >= INTRO_ROUND; };
         // מתנת הצטרפות: מטבע אחד בכל סבב כניסה ראשונה
         window.giveWelcomeCoin = function() {
@@ -6388,7 +6388,8 @@
             var shadow = make('div', 'position:absolute;left:18px;right:18px;bottom:2px;height:34px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.75),rgba(0,0,0,0) 70%)');
             var cube = make('div', 'position:absolute;left:110px;top:122px;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-20deg) rotateY(-32deg)');
             var light = make('div', 'position:absolute;left:30px;right:30px;bottom:84px;height:150px;opacity:0;pointer-events:none;background:linear-gradient(to top,rgba(255,236,160,.95),rgba(255,220,120,0));clip-path:polygon(22% 100%,78% 100%,100% 0,0 0);filter:blur(7px)');
-            function satin(shade) { return 'linear-gradient(105deg,' + c[2] + ' 0,' + c[1] + ' 22%,' + c[0] + ' 38%,' + c[1] + ' 58%,' + c[2] + ' 100%);filter:brightness(' + shade + ')'; }
+            var weave = 'repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,rgba(0,0,0,.1) 0 1px,transparent 1px 3px),linear-gradient(to bottom,rgba(255,255,255,.14),transparent 30%,transparent 65%,rgba(0,0,0,.35)),';
+            function satin(shade) { return weave + 'linear-gradient(105deg,' + c[2] + ' 0,' + c[1] + ' 22%,' + c[0] + ' 38%,' + c[1] + ' 58%,' + c[2] + ' 100%);filter:brightness(' + shade + ')'; }
             var gold = 'linear-gradient(90deg,#8a6210,#f7dc7f 30%,#fff6c4 48%,#d4a017 70%,#8a6210)';
             function face(parent, w, h, transform, back, band) {
                 var f = make('div', 'position:absolute;box-sizing:border-box;width:' + w + 'px;height:' + h + 'px;left:' + (-w / 2) + 'px;top:' + (-h / 2) + 'px;transform:' + transform + ';background:' + back + ';border:1px solid rgba(0,0,0,.25)');
@@ -6424,10 +6425,10 @@
             lid.appendChild(bow);
             cube.appendChild(lid);
             node.append(shadow, light, cube);
-            var away = 'translate3d(150px,-10px,40px) rotateZ(52deg) rotateX(28deg)';
+            if (!still()) cube.animate([{ transform: 'rotateX(-24deg) rotateY(-75deg)' }, { transform: 'rotateX(-20deg) rotateY(-32deg)' }], { duration: 1100, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'backwards' });
+            var away = 'translate3d(122px,46px,0px) rotateZ(17deg) rotateX(6deg) rotateY(-14deg)';
             function open(delay) {
                 lid.style.transform = away;
-                lid.style.opacity = '0';
                 light.style.opacity = '.5';
                 if (still()) return;
                 // רעידה של משהו שרוצה לצאת, קפיצה קטנה, והמכסה עף ומסתובב
@@ -6435,13 +6436,17 @@
                     { transform: 'none' }, { transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(-5deg) translateY(-3px)' }, { transform: 'rotate(5deg) translateY(-3px)' },
                     { transform: 'rotate(-6deg)' }, { transform: 'scale(1.1,.86) translateY(14px)' }, { transform: 'scale(.94,1.1) translateY(-16px)' }, { transform: 'scale(1.03,.97)' }, { transform: 'none' }
                 ], { duration: 1100, delay: delay });
-                // opacity על שכבת תלת־ממד משטיח אותה, לכן ההיעלמות נעשית רק בסוף
+                // המכסה עף, מסתובב באוויר, נוחת ליד הקופסה וקופץ פעמיים
                 lid.animate([
-                    { transform: 'none', opacity: 1 },
-                    { transform: 'translate3d(0,-95px,20px) rotateZ(-10deg) rotateX(-14deg)', opacity: 1, offset: .35 },
-                    { transform: 'translate3d(80px,-110px,30px) rotateZ(24deg) rotateX(12deg)', opacity: 1, offset: .65 },
-                    { transform: away, opacity: 0 }
-                ], { duration: 1100, delay: delay + 750, easing: 'cubic-bezier(.2,.6,.5,1)', fill: 'backwards' });
+                    { transform: 'none', easing: 'cubic-bezier(.15,.7,.5,1)' },
+                    { transform: 'translate3d(8px,-112px,24px) rotateZ(-13deg) rotateX(-22deg) rotateY(40deg)', offset: .3, easing: 'ease-in-out' },
+                    { transform: 'translate3d(72px,-96px,34px) rotateZ(34deg) rotateX(26deg) rotateY(130deg)', offset: .46, easing: 'cubic-bezier(.5,0,.9,.5)' },
+                    { transform: away, offset: .7, easing: 'ease-out' },
+                    { transform: 'translate3d(128px,26px,0px) rotateZ(31deg) rotateX(14deg) rotateY(-14deg)', offset: .8, easing: 'ease-in' },
+                    { transform: away, offset: .89, easing: 'ease-out' },
+                    { transform: 'translate3d(124px,40px,0px) rotateZ(12deg) rotateX(6deg) rotateY(-14deg)', offset: .95, easing: 'ease-in' },
+                    { transform: away }
+                ], { duration: 1500, delay: delay + 750, fill: 'backwards' });
                 light.animate([{ opacity: 0, transform: 'scaleY(.1)' }, { opacity: 1, transform: 'scaleY(1)', offset: .4 }, { opacity: .5, transform: 'scaleY(1)' }], { duration: 1600, delay: delay + 850, fill: 'backwards' });
                 light.style.transformOrigin = 'bottom';
                 for (var i = 0; i < 26; i++) {
@@ -6454,6 +6459,58 @@
             return { node: node, open: open };
         };
 
+        // קונפטי שיורד כמו נייר אמיתי: מתנדנד, מסתובב ומתהפך, עד שמסירים אותו
+        function confetti(host) {
+            if (still()) return { stop: function () {} };
+            var canvas = make('canvas', 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5');
+            canvas.id = 'confettiRain';
+            host.appendChild(canvas);
+            var g = canvas.getContext('2d'), W = 0, H = 0, ratio = Math.min(2, window.devicePixelRatio || 1);
+            var colors = ['#e62429', '#fbbf24', '#fde68a', '#3b82f6', '#22c55e', '#ec4899', '#ffffff'], bits = [], last = performance.now();
+            function fit() { W = window.innerWidth; H = window.innerHeight; canvas.width = W * ratio; canvas.height = H * ratio; }
+            function born(anywhere) {
+                var near = .6 + Math.random() * .8;
+                return { x: Math.random() * W, y: anywhere ? -Math.random() * H : -20, w: (6 + Math.random() * 6) * near, h: (9 + Math.random() * 9) * near, fall: (55 + Math.random() * 75) * near, sway: 14 + Math.random() * 34,
+                    phase: Math.random() * 6.3, flip: Math.random() * 6.3, turn: (Math.random() - .5) * 4, angle: Math.random() * 6.3, color: colors[Math.random() * colors.length | 0], kind: Math.random() < .14 ? 'curl' : (Math.random() < .12 ? 'dot' : 'sheet') };
+            }
+            fit();
+            for (var i = 0; i < Math.min(170, W / 5 + 60); i++) bits.push(born(true));
+            (function frame(now) {
+                if (!canvas.isConnected) return;
+                var dt = Math.min(.05, Math.max(0, (now || last) - last) / 1000);
+                last = now || last;
+                if (window.innerWidth !== W || window.innerHeight !== H) fit();
+                g.setTransform(ratio, 0, 0, ratio, 0, 0);
+                g.clearRect(0, 0, W, H);
+                bits.forEach(function (b, n) {
+                    b.phase += dt * 2.2; b.flip += dt * (3 + b.w * .2); b.angle += b.turn * dt;
+                    var face = Math.cos(b.flip);
+                    b.y += b.fall * dt * (1.25 - .5 * Math.abs(face));
+                    b.x += Math.sin(b.phase) * b.sway * dt;
+                    if (b.y > H + 20) bits[n] = born(false);
+                    g.save();
+                    g.translate(b.x, b.y);
+                    g.rotate(b.angle);
+                    g.fillStyle = g.strokeStyle = b.color;
+                    if (b.kind === 'curl') {
+                        g.lineWidth = 2.6; g.beginPath();
+                        for (var k = 0; k <= 14; k++) g.lineTo(Math.sin(k * .9 + b.flip) * 5, k * 2.2 - 15);
+                        g.stroke();
+                    } else if (b.kind === 'dot') { g.beginPath(); g.ellipse(0, 0, b.w / 2, b.w / 2 * Math.abs(face) + .5, 0, 0, 6.3); g.fill(); }
+                    else {
+                        g.scale(1, face || .05);
+                        g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+                        // הצד האחורי כהה יותר, ופס אור כשהנייר פונה אלינו
+                        g.fillStyle = face < 0 ? 'rgba(0,0,0,.38)' : 'rgba(255,255,255,' + Math.max(0, face - .55) + ')';
+                        g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+                    }
+                    g.restore();
+                });
+                requestAnimationFrame(frame);
+            })(last);
+            return { stop: function () { canvas.remove(); } };
+        }
+
         window.showFirstEntry = function (done) {
             if (document.getElementById('firstEntry')) return;
             var screen = screenNode('firstEntry', 2147480000, 'background:rgba(5,7,12,.96)');
@@ -6463,7 +6520,7 @@
             var stage = make('div', 'margin:auto;width:100%;max-width:400px;text-align:center');
             var card = make('div', 'position:relative;z-index:2;box-sizing:border-box;background:linear-gradient(160deg,#fffaf0,#ffe9bd);border:3px double #b8860b;border-radius:18px;padding:22px 20px;color:#3b1d0a;box-shadow:0 18px 50px rgba(251,191,36,.35)');
             card.id = 'greetingCard';
-            var read = bigButton('greetingRead', 'קראתי ✓');
+            var read = bigButton('greetingRead', 'הסכמה והמשך');
             card.append(
                 make('div', 'font-size:40px;line-height:1', '🎉🎬🍿'),
                 make('h2', 'font-size:25px;font-weight:900;margin:10px 0', 'ברוכים הבאים!'),
@@ -6478,7 +6535,10 @@
             gift.open(700);
             play(card, [{ transform: 'translateY(230px) scale(.12) rotate(-12deg)', opacity: 0 }, { transform: 'translateY(120px) scale(.3) rotate(7deg)', opacity: 1, offset: .25 }, { transform: 'translateY(-16px) scale(1.04) rotate(-1deg)', offset: .8 }, { transform: 'none', opacity: 1 }], { duration: 1500, delay: 1800, easing: 'ease-out' });
 
+            var rain = null;
+            setTimeout(function () { if (card.isConnected) rain = confetti(screen); }, still() ? 0 : 1800);
             read.onclick = function () {
+                if (rain) rain.stop();
                 // שלב 2: כפתור פתיחת האתר באמצע המסך
                 var open = bigButton('openSite', '🎬 פתיחת האתר');
                 open.style.cssText += ';margin:auto;width:auto;padding:20px 36px;border-radius:999px;font-size:24px';
@@ -6489,158 +6549,288 @@
             };
         };
 
-        // שלב 3: סרט סאטן נמתח בין שני עמודים, מספריים חותכים אותו והאתר נפתח
+        // שלב 3: סרט סאטן שמתנהג כמו בד אמיתי, מספריים ממתכת, גזירה ונפילה
         function cut(screen, done) {
             screen.replaceChildren();
             screen.style.padding = '0';
             screen.style.overflow = 'hidden';
-            function finish() { if (!screen.isConnected) return; screen.remove(); done(); }
+            var closed = false;
+            function finish() { if (closed || !screen.isConnected) return; closed = true; screen.remove(); done(); }
             if (still()) { finish(); return; }
-            var W = screen.clientWidth, H = screen.clientHeight, mid = W / 2, y = H * .46, post = Math.max(20, W * .05), sag = Math.min(34, W * .05), tall = 46;
-            var scene = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, screen);
-            scene.style.display = 'block';
-            var defs = svg('defs', {}, scene);
-            function gradient(id, stops, across) {
-                var g = svg('linearGradient', { id: id, x1: 0, y1: 0, x2: across ? 1 : 0, y2: across ? 0 : 1 }, defs);
-                stops.forEach(function (st) { svg('stop', { offset: st[0], 'stop-color': st[1] }, g); });
+            var canvas = make('canvas', 'display:block;width:100%;height:100%');
+            canvas.id = 'ribbonScene';
+            screen.appendChild(canvas);
+            var W = screen.clientWidth, H = screen.clientHeight, ratio = Math.min(2, window.devicePixelRatio || 1);
+            canvas.width = W * ratio; canvas.height = H * ratio;
+            var g = canvas.getContext('2d');
+            var mid = W / 2, y = H * .43, post = Math.max(22, W * .06), tall = W > 700 ? 62 : 48, size = W > 700 ? 1.45 : 1.05, floor = Math.min(H - 24, y + H * .36);
+            var N = 36, span = W - post * 2, step = span / N, floorY = floor - 4;
+            // הבד: שתי שורות של נקודות, ימין (0) עד שמאל (N)
+            var top = [], low = [];
+            for (var i = 0; i <= N; i++) {
+                var x = W - post - i * step, dip = Math.sin(i / N * Math.PI) * Math.min(26, W * .04);
+                top.push({ x: x, y: y + dip, px: x, py: y + dip, pin: i === 0 || i === N });
+                low.push({ x: x, y: y + tall + dip, px: x, py: y + tall + dip, pin: i === 0 || i === N });
             }
-            gradient('satin', [[0, '#7c070b'], [.12, '#d71920'], [.3, '#ff6a6e'], [.42, '#e62429'], [.72, '#b50f16'], [.9, '#d91c23'], [1, '#6d0508']]);
-            gradient('sheen', [[0, 'rgba(255,255,255,0)'], [.3, 'rgba(255,255,255,.22)'], [.45, 'rgba(0,0,0,.18)'], [.7, 'rgba(255,255,255,.16)'], [1, 'rgba(0,0,0,.2)']], true);
-            gradient('brass', [[0, '#6b4a0c'], [.3, '#f7dc7f'], [.45, '#fff8d0'], [.65, '#c99a1c'], [1, '#5e400a']], true);
-            gradient('steel', [[0, '#565d66'], [.35, '#f4f7fa'], [.5, '#aeb6bf'], [.75, '#e7ebef'], [1, '#4b525b']], true);
-
-            function half(way) { // 1 = הצד הימני, ‎-1 = הצד השמאלי
-                var x0 = way > 0 ? W - post : post, x1 = mid, c = (x0 + x1) / 2;
-                var g = svg('g', { 'class': 'ribbon-half' }, scene);
-                var jag = 'L' + (x1 - way * 7) + ' ' + (y + sag + tall * .25) + ' L' + (x1 + way * 3) + ' ' + (y + sag + tall * .5) + ' L' + (x1 - way * 6) + ' ' + (y + sag + tall * .76);
-                var d = 'M' + x0 + ' ' + y + ' Q' + c + ' ' + (y + sag * 1.25) + ' ' + x1 + ' ' + (y + sag) + ' ' + jag + ' L' + x1 + ' ' + (y + sag + tall) + ' Q' + c + ' ' + (y + tall + sag * 1.25) + ' ' + x0 + ' ' + (y + tall) + ' Z';
-                svg('path', { d: d, fill: 'url(#satin)' }, g);
-                svg('path', { d: d, fill: 'url(#sheen)' }, g);
-                [5, tall - 5].forEach(function (off) { svg('path', { d: 'M' + x0 + ' ' + (y + off) + ' Q' + c + ' ' + (y + off + sag * 1.25) + ' ' + (x1 + way * 6) + ' ' + (y + off + sag), fill: 'none', stroke: '#ffd27a', 'stroke-width': 1.3, opacity: .8 }, g); });
-                g.style.transformOrigin = x0 + 'px ' + (y + tall / 2) + 'px';
-                return g;
+            var links = [];
+            function link(a, b, col, k) { links.push({ a: a, b: b, len: Math.hypot(a.x - b.x, a.y - b.y), col: col, k: k }); }
+            for (var j = 0; j <= N; j++) {
+                link(top[j], low[j], -1, 1);
+                if (j === N) break;
+                link(top[j], top[j + 1], j, 1); link(low[j], low[j + 1], j, 1);
+                link(top[j], low[j + 1], j, .6); link(low[j], top[j + 1], j, .6);
             }
-            var right = half(1), left = half(-1);
-            [post, W - post].forEach(function (x) {
-                var g = svg('g', {}, scene);
-                svg('ellipse', { cx: x, cy: H * .8, rx: 34, ry: 9, fill: 'rgba(0,0,0,.6)' }, g);
-                svg('rect', { x: x - 7, y: y - 16, width: 14, height: H * .8 - y + 12, rx: 5, fill: 'url(#brass)' }, g);
-                svg('ellipse', { cx: x, cy: H * .8 - 3, rx: 27, ry: 8, fill: 'url(#brass)' }, g);
-                svg('circle', { cx: x, cy: y - 22, r: 13, fill: 'url(#brass)' }, g);
-                svg('rect', { x: x - 11, y: y - 2, width: 22, height: tall + 4, rx: 6, fill: 'url(#satin)' }, g);
-            });
-
-            // מספריים: שתי זרועות שמסתובבות סביב בורג משותף
-            var place = svg('g', { transform: 'translate(' + mid + ',' + (y + sag + tall + 34) + ') scale(' + (W > 700 ? 1.3 : 1) + ')' }, scene);
-            var mover = svg('g', { id: 'ribbonScissors' }, place);
-            var blades = [1, -1].map(function (way) {
-                var turn = svg('g', {}, mover), g = svg('g', { transform: 'scale(' + way + ',1)' }, turn);
-                svg('path', { d: 'M9 34 C22 46 30 56 34 66', fill: 'none', stroke: '#7a560c', 'stroke-width': 13, 'stroke-linecap': 'round' }, g);
-                svg('path', { d: 'M-1 -104 C9 -82 14 -40 11 0 L12 36 L1 38 L-4 8 Z', fill: 'url(#steel)', stroke: '#3d434b', 'stroke-width': 1 }, g);
-                svg('path', { d: 'M0 -92 L-1 4', stroke: '#fff', 'stroke-width': 1.4, opacity: .9 }, g);
-                svg('ellipse', { cx: 40, cy: 92, rx: 21, ry: 29, fill: 'none', stroke: 'url(#brass)', 'stroke-width': 12, transform: 'rotate(-24 40 92)' }, g);
-                return turn;
-            });
-            svg('circle', { r: 7, fill: 'url(#brass)', stroke: '#5e400a' }, mover);
-            svg('path', { d: 'M-4 0 H4', stroke: '#5e400a', 'stroke-width': 1.6 }, mover);
-            blades.forEach(function (b, i) { b.style.transform = 'rotate(' + (i ? 4 : -4) + 'deg)'; });
-
-            // 1. הסרט נמתח מהעמוד הימני לשמאלי
-            right.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 550, delay: 150, easing: 'ease-in', fill: 'backwards' });
-            left.animate([{ clipPath: 'inset(0 0 0 100%)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 550, delay: 700, easing: 'ease-out', fill: 'backwards' });
-            // 2. המספריים עולים, נפתחים, נתקעים בסרט וגוזרים
-            mover.animate([
-                { transform: 'translate(70px,' + (H * .6) + 'px) rotate(-22deg)' },
-                { transform: 'translate(8px,46px) rotate(-5deg)', offset: .48 },
-                { transform: 'translate(0,22px) rotate(0deg)', offset: .62 },
-                { transform: 'translate(0,-20px) rotate(0deg)', offset: .76 },
-                { transform: 'translate(0,-34px) rotate(0deg)', offset: .86 },
-                { transform: 'translate(0,-42px) rotate(0deg)' }
-            ], { duration: 2000, delay: 1350, fill: 'both', easing: 'ease-in-out' });
-            blades.forEach(function (b, i) {
-                var way = i ? 1 : -1;
-                function a(deg, offset) { return { transform: 'rotate(' + way * deg + 'deg)', offset: offset }; }
-                b.animate([a(4, 0), a(4, .3), a(27, .5), a(24, .62), a(30, .7), a(2, .84), a(3, 1)], { duration: 2000, delay: 1350, fill: 'both', easing: 'ease-in-out' });
-            });
-            // 3. הגזירה: כל חצי נופל ומתנדנד על העמוד שלו
-            var snip = 1350 + 2000 * .84;
-            setTimeout(function () {
-                if (!screen.isConnected) return;
-                [[right, -1], [left, 1]].forEach(function (pair) {
-                    var way = pair[1];
-                    function at(deg, offset) { return { transform: 'rotate(' + way * deg + 'deg)', offset: offset }; }
-                    pair[0].animate([at(0, 0), at(-2, .06), at(96, .42), at(74, .6), at(92, .77), at(82, .9), at(86, 1)], { duration: 1600, fill: 'forwards', easing: 'ease-in-out' });
+            var CUT = N / 2 | 0, snipped = false, dust = [];
+            function physics(t) {
+                top.concat(low).forEach(function (p, n) {
+                    if (p.pin) return;
+                    var vx = (p.x - p.px) * .985, vy = (p.y - p.py) * .985;
+                    p.px = p.x; p.py = p.y;
+                    // משיכה ורוח קלה שמרפרפת
+                    p.x += vx + Math.sin(t / 420 + (n % (N + 1)) * .45) * .012;
+                    p.y += vy + .22;
+                    if (p.y > floorY) { p.y = floorY; p.px = p.x - vx * .4; }
                 });
-                for (var i = 0; i < 18; i++) {
-                    var bit = svg('rect', { x: mid - 2, y: y + sag + Math.random() * tall, width: 2 + i % 3 * 2, height: 2, fill: i % 2 ? '#ff6a6e' : '#fff3b0' }, scene);
-                    bit.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + (Math.random() - .5) * 170 + 'px,' + (40 + Math.random() * 190) + 'px)', opacity: 0 }], { duration: 700 + Math.random() * 500, fill: 'forwards', easing: 'cubic-bezier(.2,.5,.6,1)' });
+                for (var r = 0; r < 14; r++) links.forEach(function (l) {
+                    if (snipped && l.col === CUT) return;
+                    var dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.hypot(dx, dy) || .001, f = (d - l.len) / d * .5 * l.k;
+                    if (!l.a.pin) { l.a.x += dx * f; l.a.y += dy * f; }
+                    if (!l.b.pin) { l.b.x -= dx * f; l.b.y -= dy * f; }
+                });
+            }
+            function mix(a, b, t) { return 'rgb(' + [0, 1, 2].map(function (c) { return Math.round(a[c] + (b[c] - a[c]) * t); }).join(',') + ')'; }
+            function drawRibbon(reveal) {
+                g.save();
+                g.beginPath(); g.rect(W - post - span * reveal - 2, 0, span * reveal + post + 4, H); g.clip();
+                for (var i = 0; i < N; i++) {
+                    if (snipped && i === CUT) continue;
+                    var a = top[i], b = top[i + 1], c = low[i + 1], d = low[i];
+                    // האור משתנה לפי זווית הקפל
+                    var tilt = Math.atan2(b.y - a.y, a.x - b.x), lum = .5 + Math.sin(i * .55 + tilt * 3) * .26 + Math.sin(tilt * 2) * .3;
+                    lum = Math.max(0, Math.min(1, lum));
+                    var shade = g.createLinearGradient((a.x + b.x) / 2, (a.y + b.y) / 2, (c.x + d.x) / 2, (c.y + d.y) / 2);
+                    [[0, .35], [.16, .72], [.34, 1], [.55, .62], [.82, .78], [1, .22]].forEach(function (st) {
+                        var v = st[1] * (.55 + lum * .6);
+                        shade.addColorStop(st[0], v < .8 ? mix([60, 0, 4], [204, 16, 24], v / .8) : mix([204, 16, 24], [255, 150, 140], Math.min(1, (v - .8) / .55)));
+                    });
+                    g.fillStyle = shade; g.strokeStyle = shade; g.lineWidth = 1;
+                    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.lineTo(d.x, d.y); g.closePath(); g.fill(); g.stroke();
+                    // תפר זהב בשוליים
+                    g.strokeStyle = 'rgba(255,214,130,' + (.45 + lum * .5) + ')'; g.lineWidth = 1.4;
+                    [.1, .9].forEach(function (k) { g.beginPath(); g.moveTo(a.x + (d.x - a.x) * k, a.y + (d.y - a.y) * k); g.lineTo(b.x + (c.x - b.x) * k, b.y + (c.y - b.y) * k); g.stroke(); });
                 }
-                var flash = svg('circle', { cx: mid, cy: y + sag + tall / 2, r: 34, fill: '#fff', opacity: 0 }, scene);
-                flash.animate([{ opacity: .9 }, { opacity: 0 }], { duration: 260 });
-                screen.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, delay: 1300, fill: 'forwards' });
-                setTimeout(finish, 2000);
-            }, snip);
+                g.restore();
+            }
+            function metal(x0, y0, x1, y1, stops) {
+                var m = g.createLinearGradient(x0, y0, x1, y1);
+                stops.forEach(function (c, i) { m.addColorStop(i / (stops.length - 1), c); });
+                return m;
+            }
+            var BRASS = ['#4a3305', '#c99a1c', '#fff6c8', '#d9ab2b', '#7a5708', '#e8c65a', '#3f2c04'];
+            function drawPost(x) {
+                g.save();
+                var sh = g.createRadialGradient(x, floor, 2, x, floor, 46);
+                sh.addColorStop(0, 'rgba(0,0,0,.75)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+                g.fillStyle = sh; g.save(); g.translate(x, floor); g.scale(1, .28); g.translate(-x, -floor); g.beginPath(); g.arc(x, floor, 46, 0, 6.3); g.fill(); g.restore();
+                g.fillStyle = metal(x - 9, 0, x + 9, 0, BRASS);
+                g.fillRect(x - 7, y - 18, 14, floor - y + 14);
+                [[0, 30, 10], [-7, 20, 7]].forEach(function (b) {
+                    g.fillStyle = metal(x - b[1], 0, x + b[1], 0, BRASS);
+                    g.beginPath(); g.ellipse(x, floor + b[0], b[1], b[2], 0, 0, 6.3); g.fill();
+                });
+                var ball = g.createRadialGradient(x - 5, y - 31, 1, x, y - 26, 15);
+                ball.addColorStop(0, '#fffbe0'); ball.addColorStop(.4, '#e0b535'); ball.addColorStop(1, '#4a3305');
+                g.fillStyle = ball; g.beginPath(); g.arc(x, y - 26, 14, 0, 6.3); g.fill();
+                g.fillStyle = metal(x - 11, 0, x + 11, 0, ['#5a0408', '#d91c23', '#ff7a7e', '#b50f16', '#4a0306']);
+                g.fillRect(x - 11, y - 2, 22, tall + 4);
+                g.restore();
+            }
+            // זרוע אחת של המספריים (הלהב למעלה, הידית למטה מהצד השני)
+            function arm(way, angle) {
+                g.save();
+                g.rotate(way * angle);
+                g.scale(way, 1);
+                g.lineCap = 'round';
+                g.strokeStyle = metal(0, 10, 50, 100, BRASS); g.lineWidth = 12;
+                g.beginPath(); g.moveTo(7, 26); g.bezierCurveTo(14, 46, 26, 52, 32, 66); g.stroke();
+                g.lineWidth = 13;
+                g.beginPath(); g.ellipse(40, 91, 20, 28, -.42, 0, 6.3); g.stroke();
+                g.lineWidth = 2; g.strokeStyle = 'rgba(255,250,210,.75)';
+                g.beginPath(); g.ellipse(39, 90, 23, 31, -.42, 2.6, 4.6); g.stroke();
+                g.fillStyle = metal(-5, 0, 13, 0, ['#8d96a0', '#ffffff', '#c3cbd3', '#7d8791', '#e9eef2', '#59626c']);
+                g.beginPath(); g.moveTo(-2, -112); g.bezierCurveTo(9, -92, 15, -44, 12, -6); g.lineTo(13, 30); g.quadraticCurveTo(8, 42, 1, 32); g.lineTo(-5, 6); g.closePath(); g.fill();
+                g.strokeStyle = 'rgba(40,46,54,.85)'; g.lineWidth = .8; g.stroke();
+                g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 1.2;
+                g.beginPath(); g.moveTo(-2, -106); g.lineTo(-4, 4); g.stroke();
+                g.strokeStyle = 'rgba(60,68,78,.45)';
+                g.beginPath(); g.moveTo(3, -86); g.quadraticCurveTo(9, -46, 7, -10); g.stroke();
+                g.restore();
+            }
+            function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+            // [זמן, ערך]: תנועה רכה בין הנקודות
+            function track(t, keys) {
+                for (var i = 1; i < keys.length; i++) if (t < keys[i][0]) return keys[i - 1][1] + (keys[i][1] - keys[i - 1][1]) * ease((t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
+                return keys[keys.length - 1][1];
+            }
+            var SNIP = 3050, start = performance.now(), done2 = 0;
+            for (var w = 0; w < 90; w++) physics(w * 16);
+            (function frame(now) {
+                if (!screen.isConnected || closed) return;
+                var t = Math.max(0, (now || start) - start);
+                while (done2 < t) {
+                    done2 += 16.7;
+                    if (!snipped && done2 >= SNIP) {
+                        snipped = true;
+                        // הבד משתחרר מהמתח ועף קצת לצדדים
+                        for (var n = CUT - 5; n <= CUT + 6; n++) [top[n], low[n]].forEach(function (p) { p.px = p.x + (n <= CUT ? -1 : 1) * 3.2; p.py = p.y + 2; });
+                        for (var d = 0; d < 34; d++) dust.push({ x: top[CUT].x - step / 2, y: top[CUT].y + Math.random() * tall, vx: (Math.random() - .5) * 6, vy: -Math.random() * 3, life: 1, c: d % 3 ? '#ff5a5f' : '#ffe6a0' });
+                    }
+                    physics(done2);
+                    dust.forEach(function (p) { p.x += p.vx; p.y += p.vy; p.vy += .16; p.vx *= .98; p.life -= .016; });
+                }
+                g.setTransform(ratio, 0, 0, ratio, 0, 0);
+                g.clearRect(0, 0, W, H);
+                var spot = g.createRadialGradient(mid, y, 20, mid, y, Math.max(W, H) * .7);
+                spot.addColorStop(0, 'rgba(255,225,180,.16)'); spot.addColorStop(1, 'rgba(0,0,0,.45)');
+                g.fillStyle = spot; g.fillRect(0, 0, W, H);
+                var reveal = ease((t - 150) / 1100);
+                g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 16; g.shadowOffsetY = 14; drawRibbon(reveal); g.restore();
+                drawRibbon(reveal);
+                drawPost(post); drawPost(W - post);
+                dust.forEach(function (p) { if (p.life > 0) { g.globalAlpha = p.life; g.fillStyle = p.c; g.fillRect(p.x, p.y, 3, 3); } });
+                g.globalAlpha = 1;
+                // המספריים: עולים, נפתחים, מתקרבים, מהססים רגע וגוזרים
+                var yc = y + tall + Math.sin(CUT / N * Math.PI) * 30 + 30 * size;
+                var sx = mid - step / 2 + track(t, [[1300, 130], [2300, 0]]) + (t < SNIP - 500 ? Math.sin(t / 130) * 1.5 : 0);
+                var sy = track(t, [[1300, H + 160], [2300, yc + 46], [2650, yc + 8], [2850, yc + 14], [3120, yc - 26 * size], [3800, yc - 30 * size], [4600, H + 180]]);
+                var open = track(t, [[1300, .08], [2100, .42], [2600, .34], [2850, .5], [3100, .015], [3700, .02], [4100, .3]]);
+                if (t > 1300 && t < 4600) {
+                    g.save();
+                    g.translate(sx, sy);
+                    g.rotate(track(t, [[1300, -.45], [2300, -.06], [3100, 0], [4600, .25]]));
+                    g.scale(size, size);
+                    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 14; g.shadowOffsetX = 10; g.shadowOffsetY = 12;
+                    arm(-1, open); arm(1, open);
+                    g.shadowColor = 'transparent';
+                    var bolt = g.createRadialGradient(-2, -2, 1, 0, 0, 8);
+                    bolt.addColorStop(0, '#fffbe0'); bolt.addColorStop(.5, '#d9ab2b'); bolt.addColorStop(1, '#4a3305');
+                    g.fillStyle = bolt; g.beginPath(); g.arc(0, 0, 7.5, 0, 6.3); g.fill();
+                    g.strokeStyle = '#4a3305'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-4.5, 2); g.lineTo(4.5, -2); g.stroke();
+                    g.restore();
+                }
+                // נצנוץ ברגע הגזירה
+                var glint = 1 - Math.abs(t - SNIP) / 180;
+                if (glint > 0) {
+                    g.save(); g.translate(mid - step / 2, top[CUT].y + tall / 2); g.globalAlpha = glint; g.fillStyle = '#fff';
+                    for (var q = 0; q < 4; q++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, -4); g.lineTo(46, 0); g.lineTo(0, 4); g.fill(); }
+                    g.restore();
+                }
+                canvas.style.opacity = 1 - ease((t - 4900) / 700);
+                screen.style.opacity = 1 - ease((t - 5100) / 600);
+                if (t > 5750) { finish(); return; }
+                requestAnimationFrame(frame);
+            })(start);
+            setTimeout(finish, 8000); // אם הדפדפן עצר את הציור (למשל עברו ללשונית אחרת)
         }
 
-        // הודעה גדולה: מגילה בסגנון קולנוע, עם חותם שנשבר, גלילה שנפתחת וניצוצות
+        // הודעה גדולה: מגילת קלף עם גלילים שמתגלגלים ומתדקקים, וחותם שעווה שנשבר
         window.showBigAnnouncement = function (message) {
             document.getElementById('bigAnnounce')?.remove();
-            var screen = screenNode('bigAnnounce', 2000001, 'background:radial-gradient(circle at 50% 45%,#3a1420 0,#0b0710 55%,#000 100%)');
-            var rays = make('div', 'position:fixed;left:50%;top:50%;width:160vmax;height:160vmax;margin:-80vmax 0 0 -80vmax;pointer-events:none;opacity:.5;background:repeating-conic-gradient(rgba(251,191,36,.16) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 62%);mask:radial-gradient(circle,#000 0,transparent 62%)');
-            var wrap = make('div', 'position:relative;z-index:1;margin:auto;width:100%;max-width:440px;flex-shrink:0');
+            var screen = screenNode('bigAnnounce', 2000001, 'background:radial-gradient(circle at 50% 42%,#4a2716 0,#160b08 52%,#000 100%)');
+            function noise(freq, alpha) { return 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='" + freq + "' numOctaves='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .36 0 0 0 0 .22 0 0 0 0 .07 0 0 0 " + alpha + " 0'/></filter><rect width='220' height='220' filter='url(#n)'/></svg>") + '")'; }
+            var grain = noise(.85, .24), stains = noise(.022, .4);
+            var rays = make('div', 'position:fixed;left:50%;top:50%;width:160vmax;height:160vmax;margin:-80vmax 0 0 -80vmax;pointer-events:none;opacity:.4;background:repeating-conic-gradient(rgba(251,191,36,.14) 0 6deg,transparent 6deg 19deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 60%);mask:radial-gradient(circle,#000 0,transparent 60%)');
+            var wrap = make('div', 'position:relative;z-index:1;margin:auto;width:100%;max-width:440px;flex-shrink:0;filter:drop-shadow(0 26px 30px rgba(0,0,0,.65))');
             function roll() {
-                var rod = make('div', 'position:relative;z-index:2;height:30px;margin:0 8px;border-radius:8px;background:linear-gradient(#fff3cf,#e9c77d 28%,#b9853a 62%,#6b4516);box-shadow:0 8px 18px rgba(0,0,0,.6),inset 0 -3px 6px rgba(80,45,10,.5)');
-                ['left', 'right'].forEach(function (side) { rod.appendChild(make('span', 'position:absolute;top:-3px;' + side + ':-12px;width:22px;height:36px;border-radius:8px;background:radial-gradient(circle at 35% 30%,#fff1b8,#d4a017 45%,#7c5a0a);box-shadow:0 4px 8px rgba(0,0,0,.5)')); });
+                var rod = make('div', 'position:relative;z-index:2;height:34px;margin:0 6px;border-radius:40% 40% 40% 40%/50%;background:linear-gradient(rgba(70,40,8,.75),rgba(255,248,222,.25) 24%,rgba(255,255,255,.45) 32%,rgba(90,52,12,.15) 62%,rgba(45,24,4,.85)),' + grain + ',#dcbb7c;box-shadow:0 6px 12px rgba(0,0,0,.5)');
+                ['left', 'right'].forEach(function (side) {
+                    // קצה הגליל: ספירלה של נייר מגולגל, ומוט עץ
+                    rod.appendChild(make('span', 'position:absolute;top:0;bottom:0;' + side + ':-3px;width:13px;border-radius:50%;background:repeating-radial-gradient(ellipse at center,#f4deae 0 1.5px,#9a7234 1.5px 3px);box-shadow:inset 0 0 4px rgba(60,30,0,.7)'));
+                    rod.appendChild(make('span', 'position:absolute;top:50%;margin-top:-9px;' + side + ':-17px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#d9a066,#7a4520 55%,#32170a);box-shadow:0 3px 6px rgba(0,0,0,.6)'));
+                });
                 return rod;
             }
-            function film() { return make('div', 'height:20px;border-radius:3px;background:#141114 repeating-linear-gradient(90deg,transparent 0 7px,#f3dfb0 7px 17px,transparent 17px 24px) 0 5px/24px 10px repeat-x'); }
-            var paper = make('div', 'overflow:hidden;margin:-7px 18px;color:#3b1d0a;text-align:center;background:radial-gradient(ellipse at center,#fffaea 0,#fbeec9 55%,#ddc08a 100%);box-shadow:0 20px 50px rgba(0,0,0,.6)');
+            var rods = [roll(), roll()];
+            function film() { return make('div', 'height:19px;border-radius:2px;background:#1b130d repeating-linear-gradient(90deg,transparent 0 7px,#e9d3a0 7px 16px,transparent 16px 23px) 0 5px/23px 9px repeat-x;opacity:.88'); }
+            var edge = [];
+            for (var e = 0; e <= 24; e++) edge.push((Math.random() * 1.3).toFixed(2) + '% ' + (e / 24 * 100).toFixed(1) + '%');
+            for (var f = 24; f >= 0; f--) edge.push((100 - Math.random() * 1.3).toFixed(2) + '% ' + (f / 24 * 100).toFixed(1) + '%');
+            var paper = make('div', 'position:relative;overflow:hidden;margin:-9px 20px;color:#3b1d0a;text-align:center;clip-path:polygon(' + edge.join(',') + ');background:linear-gradient(90deg,rgba(110,68,18,.55),transparent 11%,transparent 89%,rgba(110,68,18,.55)),' + grain + ',' + stains + ',#f3e2b6');
             paper.id = 'bigPaper';
-            var inside = make('div', 'padding:14px 12px');
-            var content = make('div', 'margin:10px 0;padding:18px 14px;border:2px solid #a9772c;outline:1px solid #a9772c;outline-offset:4px;border-radius:6px');
-            var icon = make('div', 'font-size:52px;line-height:1', '🎬');
-            var heading = make('h2', 'font-size:30px;font-weight:900;margin:8px 0 2px;letter-spacing:2px;color:#8f1014', 'הודעה');
-            var divider = make('div', 'color:#a9772c;font-size:15px;letter-spacing:8px;margin-bottom:12px', '★★★');
-            var text = make('p', 'font-size:21px;font-weight:800;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere', message);
+            var inside = make('div', 'padding:16px 14px');
+            var content = make('div', 'margin:10px 0;padding:18px 14px;border:2px solid rgba(122,74,20,.75);outline:1px solid rgba(122,74,20,.6);outline-offset:4px;border-radius:5px');
+            var icon = make('div', 'font-size:50px;line-height:1', '🎬');
+            var heading = make('h2', 'font-size:32px;font-weight:900;margin:6px 0 2px;letter-spacing:2px;color:#7c1013;font-family:Georgia,"Times New Roman",serif;text-shadow:0 1px 0 rgba(255,250,230,.8)', 'הודעה');
+            var divider = make('div', 'color:#8a5a1c;font-size:14px;letter-spacing:8px;margin-bottom:12px', '✦ ✦ ✦');
+            var text = make('p', 'font-size:21px;font-weight:800;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;font-family:Georgia,"Times New Roman",serif', message);
             text.id = 'bigText';
             var ok = bigButton('bigOk', 'הסכמה והמשך');
             content.append(icon, heading, divider, text, ok);
             inside.append(film(), content, film());
-            paper.appendChild(inside);
-            var seal = make('div', 'position:absolute;z-index:3;left:50%;top:0;width:74px;height:74px;margin:-14px 0 0 -37px;pointer-events:none;opacity:0');
-            ['inset(0 50% 0 0)', 'inset(0 0 0 50%)'].forEach(function (half) {
-                seal.appendChild(make('div', 'position:absolute;inset:0;border-radius:50%;clip-path:' + half + ';display:flex;align-items:center;justify-content:center;font-size:32px;color:#ffe9a8;background:radial-gradient(circle at 35% 30%,#ff6b6f,#c4161c 50%,#6d0a0d);border:4px double #ffb4b6;box-shadow:0 6px 14px rgba(0,0,0,.6)', '★'));
+            // צל שהגלילים מטילים על הקלף
+            var shade = make('div', 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(80,45,8,.6),transparent 34px,transparent calc(100% - 34px),rgba(80,45,8,.6))');
+            paper.append(inside, shade);
+            var seal = make('div', 'position:absolute;z-index:3;left:50%;top:0;width:86px;height:86px;margin:-17px 0 0 -43px;pointer-events:none;opacity:0;filter:drop-shadow(0 6px 6px rgba(0,0,0,.6))');
+            var wax = 'M50 3 C62 1 66 10 76 12 C90 16 88 28 95 38 C101 49 91 55 93 66 C94 80 80 80 73 89 C65 99 56 91 46 96 C33 100 29 89 19 85 C7 80 12 68 6 58 C0 46 11 41 9 30 C9 18 22 18 28 10 C36 1 42 8 50 3 Z';
+            ['inset(0 50% 0 0)', 'inset(0 0 0 50%)'].forEach(function (half, i) {
+                var piece = svg('svg', { viewBox: '0 0 100 100', width: 86, height: 86 });
+                piece.style.cssText = 'position:absolute;inset:0;clip-path:' + half;
+                var id = 'wax' + i + Math.random().toString(36).slice(2, 6);
+                var grad = svg('radialGradient', { id: id, cx: .36, cy: .3, r: .8 }, svg('defs', {}, piece));
+                [[0, '#e4464b'], [.45, '#a80f16'], [1, '#4d0308']].forEach(function (st) { svg('stop', { offset: st[0], 'stop-color': st[1] }, grad); });
+                svg('path', { d: wax, fill: 'url(#' + id + ')' }, piece);
+                svg('circle', { cx: 50, cy: 50, r: 30, fill: 'none', stroke: '#5c0509', 'stroke-width': 4 }, piece);
+                svg('circle', { cx: 49, cy: 49, r: 30, fill: 'none', stroke: '#ff8d8f', 'stroke-width': 1.2, opacity: .6 }, piece);
+                svg('path', { d: 'M50 30 L55 44 L70 44 L58 53 L63 68 L50 59 L37 68 L42 53 L30 44 L45 44 Z', fill: '#6d070c', stroke: '#ff9a9c', 'stroke-width': .9 }, piece);
+                svg('ellipse', { cx: 33, cy: 21, rx: 13, ry: 6, fill: '#fff', opacity: .28, transform: 'rotate(-28 33 21)' }, piece);
+                seal.appendChild(piece);
             });
-            wrap.append(roll(), paper, roll(), seal);
+            wrap.append(rods[0], paper, rods[1], seal);
             screen.append(rays, wrap);
             document.body.appendChild(screen);
             ok.onclick = function () { screen.remove(); };
             if (still()) return;
             play(screen, [{ opacity: 0 }, { opacity: 1 }], { duration: 350 });
-            rays.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 30000, iterations: Infinity });
-            // 1. המגילה הסגורה עפה פנימה
-            play(wrap, [{ transform: 'translateY(-65vh) rotate(-200deg) scale(.3)', opacity: 0 }, { transform: 'translateY(22px) rotate(8deg) scale(1.06)', opacity: 1, offset: .72 }, { transform: 'translateY(-8px) rotate(-3deg)', offset: .88 }, { transform: 'none' }], { duration: 1000, easing: 'ease-out' });
-            // 2. החותם רועד ונשבר לשניים
-            seal.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: 'rotate(-12deg) scale(1.15)' }, { opacity: 1, transform: 'rotate(12deg) scale(1.25)' }, { opacity: 1, transform: 'scale(1.35)' }], { duration: 1500, fill: 'backwards' });
+            rays.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 40000, iterations: Infinity });
+            var full = paper.scrollHeight;
+            // כשהמגילה סגורה הגלילים עבים, וככל שהקלף נפרש הם מתדקקים ומסתובבים
+            function unroll(p) {
+                paper.style.maxHeight = (18 + (full - 18) * p) + 'px';
+                rods.forEach(function (rod, i) {
+                    rod.style.height = (62 - 28 * p) + 'px';
+                    rod.style.backgroundPosition = '0 0,0 ' + (i ? 1 : -1) * p * 520 + 'px';
+                });
+            }
+            unroll(0);
+            play(wrap, [{ transform: 'perspective(900px) translate(0,-70vh) rotateX(70deg) rotate(-24deg)', opacity: 0 }, { transform: 'perspective(900px) translate(0,26px) rotateX(-14deg) rotate(5deg)', opacity: 1, offset: .68 }, { transform: 'perspective(900px) translate(0,-10px) rotateX(7deg) rotate(-2deg)', offset: .84 }, { transform: 'none' }], { duration: 1100, easing: 'ease-out' });
+            seal.animate([{ opacity: 1 }, { opacity: 1, transform: 'scale(1)', offset: .55 }, { opacity: 1, transform: 'rotate(-7deg) scale(1.07)', offset: .7 }, { opacity: 1, transform: 'rotate(7deg) scale(1.1)', offset: .85 }, { opacity: 1, transform: 'scale(1.16)' }], { duration: 1700, fill: 'backwards' });
             Array.prototype.forEach.call(seal.children, function (half, i) {
                 var way = i ? 1 : -1;
-                half.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + way * 110 + 'px,140px) rotate(' + way * 130 + 'deg)', opacity: 0 }], { duration: 800, delay: 1500, fill: 'both', easing: 'ease-in' });
+                half.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + way * 26 + 'px,-12px) rotate(' + way * 18 + 'deg)', opacity: 1, offset: .22 }, { transform: 'translate(' + way * 120 + 'px,260px) rotate(' + way * 190 + 'deg)', opacity: 0 }], { duration: 1000, delay: 1700, fill: 'both', easing: 'cubic-bezier(.3,.3,.7,.9)' });
             });
-            seal.style.opacity = '0';
-            seal.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 800, delay: 1500 });
-            // 3. הגלילה נפתחת
-            play(paper, [{ maxHeight: '0px' }, { maxHeight: paper.scrollHeight + 'px' }], { duration: 1300, delay: 1600, easing: 'cubic-bezier(.45,.05,.2,1)' });
-            // 4. התוכן מופיע שורה אחרי שורה
+            seal.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 1000, delay: 1700 });
+            for (var c = 0; c < 22; c++) {
+                var crumb = make('span', 'position:absolute;left:50%;top:28px;z-index:4;width:' + (3 + c % 4 * 2) + 'px;height:' + (3 + c % 3 * 2) + 'px;border-radius:40%;opacity:0;pointer-events:none;background:' + (c % 3 ? '#a80f16' : '#5c0509'));
+                wrap.appendChild(crumb);
+                var cx = (Math.random() - .5) * 220;
+                crumb.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + cx * .6 + 'px,' + (-20 - Math.random() * 50) + 'px) rotate(150deg)', opacity: 1, offset: .3 }, { transform: 'translate(' + cx + 'px,' + (150 + Math.random() * 140) + 'px) rotate(500deg)', opacity: 0 }], { duration: 900 + Math.random() * 500, delay: 1700 });
+            }
+            var began = performance.now();
+            (function frame(now) {
+                if (!screen.isConnected) return;
+                var x = Math.max(0, Math.min(1, ((now || began) - began - 1900) / 1800));
+                if (x >= 1) { paper.style.maxHeight = 'none'; rods.forEach(function (rod) { rod.style.height = '34px'; }); return; }
+                unroll(x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+                requestAnimationFrame(frame);
+            })(began);
             [icon, heading, divider, text, ok].forEach(function (node, i) {
-                play(node, [{ opacity: 0, transform: 'translateY(16px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 2400 + i * 220, easing: 'ease-out' });
+                play(node, [{ opacity: 0, filter: 'blur(5px)' }, { opacity: 1, filter: 'blur(0)' }], { duration: 650, delay: 2900 + i * 240 });
             });
-            // 5. ניצוצות זהב
-            var colors = ['#fbbf24', '#fde68a', '#e62429', '#ffffff'];
-            for (var n = 0; n < 46; n++) {
-                var bit = make('span', 'position:fixed;left:50%;top:50%;width:' + (5 + n % 4 * 2) + 'px;height:' + (5 + n % 3 * 3) + 'px;border-radius:' + (n % 2 ? '50%' : '2px') + ';background:' + colors[n % 4] + ';pointer-events:none;z-index:2;opacity:0');
-                screen.appendChild(bit);
-                var angle = n / 46 * Math.PI * 2, far = 130 + Math.random() * 220;
-                bit.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + Math.cos(angle) * far + 'px,' + Math.sin(angle) * far + 'px) rotate(300deg)', opacity: 1, offset: .6 }, { transform: 'translate(' + Math.cos(angle) * far * 1.1 + 'px,' + (Math.sin(angle) * far + 110) + 'px) rotate(520deg)', opacity: 0 }], { duration: 1500 + Math.random() * 700, delay: 2500, easing: 'cubic-bezier(.15,.7,.4,1)' });
+            // אבק זהב שעולה לאט באור
+            for (var n = 0; n < 40; n++) {
+                var mote = make('span', 'position:fixed;left:' + Math.random() * 100 + '%;top:' + (30 + Math.random() * 70) + '%;width:' + (2 + n % 3) + 'px;height:' + (2 + n % 3) + 'px;border-radius:50%;background:#ffe9a8;box-shadow:0 0 8px 2px rgba(251,191,36,.7);pointer-events:none;opacity:0');
+                screen.appendChild(mote);
+                mote.animate([{ transform: 'translate(0,0)', opacity: 0 }, { opacity: .9, offset: .4 }, { transform: 'translate(' + (Math.random() - .5) * 80 + 'px,-' + (80 + Math.random() * 160) + 'px)', opacity: 0 }], { duration: 3500 + Math.random() * 3500, delay: 1800 + Math.random() * 3000, iterations: Infinity });
             }
         };
         window.closeOverlays = function () {
@@ -7224,12 +7414,13 @@
         window.openGift = function () {
             if (!window.quizState()) return;
             var view = popup('giftDaily', '🎁 מתנה יומית'), body = view.body;
+            view.modal.firstChild.style.overflow = 'hidden';
             var still = !document.body.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             function play(node, frames, options) { if (!still) node.animate(frames, Object.assign({ fill: 'backwards' }, options)); }
             var stage = make('div', 'position:relative;height:300px;perspective:900px');
             var glow = make('div', 'position:absolute;left:50%;top:44%;width:280px;height:280px;margin:-140px 0 0 -140px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.55),rgba(251,191,36,0) 68%);opacity:0');
             var gift = window.giftBox('pink'), box = gift.node;
-            box.style.cssText += ';position:absolute;left:50%;bottom:14px;margin-left:-110px';
+            box.style.cssText += ';position:absolute;left:50%;bottom:22px;margin-left:-140px';
             stage.append(glow, box);
             var note = make('p', 'min-height:26px;margin-top:10px;font-weight:800;color:#cbd5e1');
             body.append(stage, note);
@@ -7851,7 +8042,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '6ab890a0c15d';
+        var VERSION = '15d0a145c36c';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
