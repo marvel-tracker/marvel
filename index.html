@@ -3940,11 +3940,17 @@
         };
         // לפני שמציגים "חדש" בודקים שההודעה עדיין קיימת (ייתכן שנמחקה)
         const lastMessage = async (chatId) => (await getDocs(query(collection(db, 'chats/' + chatId + '/messages'), orderBy('created'), limitToLast(1)))).docs[0]?.data();
-        let checkedChats = {};
+        let checkedChats = {}, seenSaved = {};
         function receiveChats(raw, uid) {
             peerReads = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => [chatId, chat.read || {}]));
             chatCleared = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => [chatId, chat.cleared?.[uid] || 0]));
             paintTicks();
+            // מה שכבר נקרא או נוקה (גם במכשיר אחר או בכתובת אחרת) לא נחשב "חדש"
+            Object.entries(raw).forEach(([chatId, chat]) => {
+                const seen = Math.max(chat.seen?.[uid] || 0, chat.read?.[uid] || 0, chat.cleared?.[uid] || 0);
+                seenSaved[chatId] = chat.seen?.[uid] || 0;
+                if (seen > lastRead(chatId)) markRead(chatId, seen);
+            });
             const toCheck = [];
             myChats = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => {
                 if (chat.lastFrom === uid || !(chat.lastAt > lastRead(chatId))) return [chatId, chat];
@@ -4491,7 +4497,15 @@
             };
             // וי כחול נשלח רק כשהשיחה באמת על המסך
             let incoming = 0, reported = 0;
+            const saveSeen = () => {
+                if (document.hidden || openPeer !== person.uid || !messages.isConnected) return;
+                if (incoming <= (seenSaved[id] || 0)) return;
+                seenSaved[id] = incoming;
+                setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), seen: { [me]: incoming } }, { merge: true })
+                    .catch((error) => console.error(error));
+            };
             const sendReadReceipt = () => {
+                saveSeen();
                 if (document.hidden || openPeer !== person.uid || !messages.isConnected || !window.readReceiptsOn()) return;
                 if (incoming <= Math.max(reported, peerReads[id]?.[me] || 0)) return;
                 reported = incoming;
@@ -5023,6 +5037,18 @@
             header > div { height:auto !important; flex-wrap:wrap; justify-content:center !important; padding-top:10px; padding-bottom:10px; }
         }
     </style>
+    <style>
+        /* כרטיס ההסבר בסיור, בגודל שמתאים לטלפון */
+        @media (max-width:640px), (pointer:coarse) and (max-height:500px) {
+            #tourCard { width:min(300px, calc(100vw - 24px)) !important; padding:12px 14px !important; }
+            #tourCount { font-size:12px !important; }
+            #tourTitle { font-size:16px !important; margin:2px 0 4px !important; }
+            #tourText { font-size:13px !important; line-height:1.45 !important; }
+            #tourCard button { font-size:13px !important; padding:8px 12px !important; }
+            #tourCard button + button { padding:8px 16px !important; }
+            .tour-dot { width:5px !important; height:5px !important; }
+        }
+    </style>
     <script>
         (function () {
             var button = document.getElementById('viewToggle');
@@ -5328,31 +5354,47 @@
             tour.remove();
             tour = null;
             closeMovie();
-            window.removeEventListener('resize', place);
+            cancelAnimationFrame(frame);
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
         function target() {
             var find = STEPS[at].find, node = find && find();
             return node && node.getBoundingClientRect().width ? node : null;
         }
+        // המסגרת עוקבת אחרי היעד בכל פריים, כך שגם אם הדף זז היא נשארת עליו
+        var frame = 0, placed = '', scrolled = false;
         function place() {
             if (!tour) return;
             var node = target(), hole = tour.querySelector('#tourHole'), card = tour.querySelector('#tourCard');
-            var height = window.innerHeight, width = document.documentElement.clientWidth;
+            var base = tour.getBoundingClientRect(), height = tour.clientHeight, width = tour.clientWidth;
+            var r = node && node.getBoundingClientRect();
+            // גוללים פעם אחת לכל שלב, ושוב רק אם היעד יצא מהמסך
+            if (node && (!scrolled || r.bottom <= base.top || r.top >= base.top + height)) {
+                node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+                r = node.getBoundingClientRect();
+                scrolled = true;
+            }
+            var key = [at, r ? [r.left, r.top, r.width, r.height].map(Math.round) : '', width, height, card.offsetWidth, card.offsetHeight].join();
+            if (key === placed) return;
+            placed = key;
             if (!node) {
                 hole.style.cssText = 'position:fixed;left:50%;top:50%;width:0;height:0;box-shadow:0 0 0 200vmax rgba(0,0,0,.78)';
                 card.style.top = Math.max(10, (height - card.offsetHeight) / 2) + 'px';
                 card.style.left = (width - card.offsetWidth) / 2 + 'px';
                 return;
             }
-            node.scrollIntoView({ block: 'center', behavior: 'instant' });
-            var r = node.getBoundingClientRect();
-            hole.style.cssText = 'position:fixed;left:' + (r.left - 6) + 'px;top:' + (r.top - 6) + 'px;width:' + (r.width + 12) + 'px;height:' + (r.height + 12) + 'px;border-radius:14px;border:3px solid #e62429;box-shadow:0 0 0 200vmax rgba(0,0,0,.72)';
-            var top = r.bottom + 16;
-            if (top + card.offsetHeight > height - 8) top = r.top - card.offsetHeight - 16;
+            var left = r.left - base.left, up = r.top - base.top;
+            hole.style.cssText = 'position:fixed;box-sizing:border-box;left:' + (left - 6) + 'px;top:' + (up - 6) + 'px;width:' + (r.width + 12) + 'px;height:' + (r.height + 12) + 'px;border-radius:14px;border:3px solid #e62429;box-shadow:0 0 0 200vmax rgba(0,0,0,.72)';
+            var top = up + r.height + 16;
+            if (top + card.offsetHeight > height - 8) top = up - card.offsetHeight - 16;
             if (top < 8) top = height - card.offsetHeight - 8;
             card.style.top = top + 'px';
-            card.style.left = Math.max(8, Math.min(width - card.offsetWidth - 8, r.left + r.width / 2 - card.offsetWidth / 2)) + 'px';
+            card.style.left = Math.max(8, Math.min(width - card.offsetWidth - 8, left + r.width / 2 - card.offsetWidth / 2)) + 'px';
+        }
+        function follow() {
+            if (!tour) return;
+            place();
+            frame = requestAnimationFrame(follow);
         }
         function show(index) {
             at = index;
@@ -5368,9 +5410,9 @@
             tour.querySelector('#tourText').textContent = step.text;
             tour.querySelector('#tourNext').textContent = at === STEPS.length - 1 ? 'סיום ✓' : 'הבא ‹';
             tour.querySelectorAll('.tour-dot').forEach(function (dot, i) { dot.style.background = i === at ? '#e62429' : '#64748b'; });
+            scrolled = false;
+            placed = '';
             place();
-            setTimeout(place, 150);
-            setTimeout(place, 500);
         }
         window.startTour = function () {
             endTour();
@@ -5379,6 +5421,11 @@
             tour = make('div', 'position:fixed;inset:0;z-index:1000015;overflow:hidden');
             tour.id = 'siteTour';
             tour.dir = 'rtl';
+            // בזמן הסיור הדף לא נגלל באצבע או בגלגלת
+            tour.style.touchAction = 'none';
+            var stay = function (event) { event.preventDefault(); };
+            tour.addEventListener('touchmove', stay, { passive: false });
+            tour.addEventListener('wheel', stay, { passive: false });
             var hole = make('div', '');
             hole.id = 'tourHole';
             var card = make('div', 'position:fixed;box-sizing:border-box;width:min(360px,calc(100vw - 16px));padding:16px 18px;border-radius:16px;background:#1f2331;border:1px solid #475569;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.6)');
@@ -5402,8 +5449,8 @@
             card.append(count, title, text, row);
             tour.append(hole, card);
             document.body.appendChild(tour);
-            window.addEventListener('resize', place);
             show(0);
+            follow();
         };
         window.endHelp = function () { endTour(); closeHelp(); };
     })();
@@ -5412,7 +5459,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '2b1a7e18a610';
+        var VERSION = 'c0522ba5d41d';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
