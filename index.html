@@ -903,7 +903,15 @@
             }
             return chatSettings.inviteCode;
         };
-        window.myCoins = function() { return (chatSettings.coins || []).length; };
+        // bonus = מה שהמנהל הוסיף פחות מה שהוריד. given = כל מה שנתן אי פעם (להודעה)
+        var coinGrant = { bonus: 0, given: 0 };
+        window.setCoinGrant = function(grant) { coinGrant = { bonus: (grant && grant.bonus) || 0, given: (grant && grant.given) || 0 }; };
+        window.myCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus); };
+        window.newGift = function() { return coinGrant.given - (chatSettings.giftSeen || 0); };
+        window.markGiftSeen = function() {
+            chatSettings = Object.assign({}, chatSettings, { giftSeen: coinGrant.given });
+            writeStored('settings', chatSettings);
+        };
         window.addCoin = function(uid) {
             var coins = chatSettings.coins || [];
             if (coins.indexOf(uid) !== -1) return false;
@@ -912,9 +920,9 @@
             return true;
         };
         // מטבעות שעוד לא הוצגה עליהם ההודעה הגדולה
-        window.newCoins = function() { return window.myCoins() - (chatSettings.coinsSeen || 0); };
-        window.markCoinsSeen = function(count) {
-            chatSettings = Object.assign({}, chatSettings, { coinsSeen: count });
+        window.newCoins = function() { return (chatSettings.coins || []).length - (chatSettings.coinsSeen || 0); };
+        window.markCoinsSeen = function() {
+            chatSettings = Object.assign({}, chatSettings, { coinsSeen: (chatSettings.coins || []).length });
             writeStored('settings', chatSettings);
         };
         window.tourSeen = function() { return !!chatSettings.tourSeen; };
@@ -2277,6 +2285,7 @@
                 '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
                 '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
                 '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
+                '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">🪙&emsp;מטבעות</button>' +
                 '<div id="scarePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155"></div>' +
                 (closed ?
                     '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
@@ -2302,6 +2311,7 @@
                 modal.querySelector('#closureWhy').textContent = siteClosure.reason ? 'סיבה: ' + siteClosure.reason : '';
             }
             on('#accessExit', function() { modal.remove(); });
+            on('#accessCoins', function() { modal.remove(); openCoinsModal(); });
             on('#accessScare', function() {
                 var panel = modal.querySelector('#scarePanel');
                 if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
@@ -2354,6 +2364,52 @@
                     panel.appendChild(row);
                 });
             }, function(error) { panel.replaceChildren(line('לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')')); });
+        }
+
+        function openCoinsModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.changeCoins) return;
+            document.getElementById('coinsModal')?.remove();
+            var modal = document.createElement('div');
+            modal.id = 'coinsModal';
+            modal.dir = 'rtl';
+            modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto';
+            modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">🪙 מטבעות</h2>' +
+                '<button type="button" id="coinsClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
+                '<div id="coinsList"><p style="color:#94a3b8">טוען...</p></div></div>';
+            document.body.appendChild(modal);
+            modal.querySelector('#coinsClose').onclick = function() { modal.remove(); };
+            var list = modal.querySelector('#coinsList');
+            function fail(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+            window.loadUsers().then(function(users) {
+                list.replaceChildren();
+                users.forEach(function(user) {
+                    var row = document.createElement('div');
+                    row.className = 'coin-row';
+                    row.style.cssText = 'background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:10px 12px;margin-bottom:8px';
+                    row.innerHTML = '<div class="coin-name" style="font-weight:800;overflow-wrap:anywhere"></div>' +
+                        '<div class="coin-total" style="color:#fbbf24;font-weight:800;margin:2px 0 8px">טוען...</div>' +
+                        '<div style="display:flex;gap:6px"><input type="number" min="1" max="100000" placeholder="כמה?" aria-label="כמה מטבעות" style="width:0;flex:1;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid #475569;background:#171b26;color:#fff;font-size:16px">' +
+                        '<button type="button" class="coin-add" style="flex-shrink:0;padding:9px 12px;border-radius:10px;background:#15803d;color:#fff;font-weight:800">➕ הוספה</button>' +
+                        '<button type="button" class="coin-remove" style="flex-shrink:0;padding:9px 12px;border-radius:10px;background:#7f1d1d;color:#fff;font-weight:800">➖ הורדה</button></div>';
+                    row.querySelector('.coin-name').textContent = user.name || user.email || 'ללא שם';
+                    var total = row.querySelector('.coin-total'), input = row.querySelector('input'), buttons = row.querySelectorAll('button');
+                    function paint(count) { total.textContent = 'יש לו עכשיו: ' + count + ' מטבעות'; }
+                    function change(sign) {
+                        var amount = Math.floor(Number(input.value));
+                        if (!(amount > 0 && amount <= 100000)) { showToast('כתבו מספר בין 1 ל-100000', 'fas fa-pen text-amber-400'); return; }
+                        buttons.forEach(function(b) { b.disabled = true; });
+                        window.changeCoins(user.uid, sign * amount)
+                            .then(function(count) { paint(count); input.value = ''; showToast(sign > 0 ? 'המטבעות נשלחו' : 'המטבעות הורדו', 'fas fa-check-circle text-green-400'); })
+                            .catch(fail)
+                            .then(function() { buttons.forEach(function(b) { b.disabled = false; }); });
+                    }
+                    row.querySelector('.coin-add').onclick = function() { change(1); };
+                    row.querySelector('.coin-remove').onclick = function() { change(-1); };
+                    list.appendChild(row);
+                    window.userCoins(user.uid).then(paint).catch(function() { total.textContent = 'לא הצלחנו לטעון'; });
+                });
+            }).catch(function(error) { list.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
         }
 
         function openAnnounceModal() {
@@ -3929,6 +3985,21 @@
                 }
             }, (error) => console.error(error));
         }
+        const coinTotal = (data, grant) => Math.max(0, (data?.settings?.coins || []).length + (grant?.bonus || 0));
+        async function readCoins(uid) {
+            const [user, support] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'support', uid))]);
+            const data = user.exists() ? JSON.parse(user.data().data) : null;
+            const grant = (support.exists() && support.data().coins) || {};
+            return { total: coinTotal(data, grant), bonus: grant.bonus || 0, given: grant.given || 0 };
+        }
+        window.userCoins = async (uid) => (await readCoins(uid)).total;
+        // amount חיובי מוסיף, שלילי מוריד (לא מתחת לאפס). מחזיר את הסכום החדש
+        window.changeCoins = async (uid, amount) => {
+            const now = await readCoins(uid);
+            const change = Math.max(amount, -now.total);
+            await setDoc(doc(db, 'support', uid), { coins: { bonus: now.bonus + change, given: now.given + Math.max(0, change) } }, { merge: true });
+            return now.total + change;
+        };
         window.loadUsers = async () => {
             adminNames = readNames(await getDoc(namesDoc));
             return (await getDocs(collection(db, 'profiles'))).docs.map((d) => withName({ ...d.data(), uid: d.id }, d.id));
@@ -4251,8 +4322,12 @@
         // הודעה גדולה על מטבע חדש. נשארת (גם אחרי רענון) עד שלוחצים על הכפתור
         function showCoinPopup() {
             if (!activeUser || !cloudReady || supportBlocked || readSupport()) return;
-            const count = window.newCoins();
-            if (count <= 0 || document.querySelector('#coinPopup, #banScreen, #closedScreen')) return;
+            if (document.querySelector('#coinPopup, #banScreen, #closedScreen')) return;
+            // מתנה שהורדה לפני שנראתה לא מוצגת
+            if (window.newGift() > 0 && window.myCoins() === 0) window.markGiftSeen();
+            const gift = Math.min(window.newGift(), window.myCoins());
+            const count = gift > 0 ? gift : window.newCoins();
+            if (count <= 0) return;
             // באמצע הסיור מחכים שיסתיים
             if (document.getElementById('siteTour')) { setTimeout(showCoinPopup, 2000); return; }
             const total = window.myCoins(), me = activeUser.uid;
@@ -4268,13 +4343,15 @@
             ok.type = 'button';
             ok.id = 'coinOk';
             ok.onclick = () => {
-                if (activeUser?.uid === me) window.markCoinsSeen(total);
+                if (activeUser?.uid === me) { if (gift > 0) window.markGiftSeen(); else window.markCoinsSeen(); }
                 screen.remove();
                 showCoinPopup();
             };
             card.append(coin,
                 el('h1', 'font-size:32px;font-weight:900;margin:16px 0 8px', count === 1 ? 'קיבלת מטבע! 🎉' : 'קיבלת ' + count + ' מטבעות! 🎉'),
-                el('p', 'font-size:17px;font-weight:700;color:#cbd5e1;line-height:1.6', (count === 1 ? 'חבר שהזמנת יצר' : 'חברים שהזמנת יצרו') + ' חשבון דרך הקישור שלך. כל הכבוד, ותודה שהגדלת את הקהילה!'),
+                el('p', 'font-size:17px;font-weight:700;color:#cbd5e1;line-height:1.6', gift > 0
+                    ? '🎁 מתנה מהמנהל: ' + (count === 1 ? 'מטבע אחד נוסף' : count + ' מטבעות נוספים') + ' לחשבון שלך. תיהנו!'
+                    : (count === 1 ? 'חבר שהזמנת יצר' : 'חברים שהזמנת יצרו') + ' חשבון דרך הקישור שלך. כל הכבוד, ותודה שהגדלת את הקהילה!'),
                 el('p', 'font-size:18px;font-weight:900;color:#fbbf24;margin-top:10px', 'סך המטבעות שלך: ' + total),
                 ok);
             screen.appendChild(card);
@@ -4808,6 +4885,7 @@
             if (stopFriends) { stopFriends(); stopFriends = null; }
             friendships = {};
             friendsLoaded = false;
+            window.setCoinGrant(null);
             document.getElementById('coinPopup')?.remove();
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
@@ -5067,7 +5145,7 @@
             try { return JSON.parse(sessionStorage.getItem(SUPPORT_KEY)); } catch (_) { return null; }
         }
         async function beatSupport(uid) {
-            await withTimeout(setDoc(supportDoc(uid), { at: Date.now() }));
+            await withTimeout(setDoc(supportDoc(uid), { at: Date.now() }, { merge: true }));
             lastBeat = Date.now();
         }
         window.enterAccount = async (uid, name) => {
@@ -5085,7 +5163,7 @@
             clearInterval(supportBeat);
             if (target) {
                 if (saveTimer && supportTarget) await pushNow(target.uid);
-                try { await withTimeout(deleteDoc(supportDoc(target.uid))); } catch (error) { console.error(error); }
+                try { await withTimeout(setDoc(supportDoc(target.uid), { at: 0 }, { merge: true })); } catch (error) { console.error(error); }
                 window.forgetLocalData(target.uid);
             }
             sessionStorage.removeItem(SUPPORT_KEY);
@@ -5169,8 +5247,11 @@
                 }
             };
             stopSupport = onSnapshot(supportDoc(user.uid), (snapshot) => {
-                stamp = snapshot.exists() ? snapshot.data().at : 0;
+                stamp = (snapshot.exists() && snapshot.data().at) || 0;
                 apply();
+                window.setCoinGrant(snapshot.exists() ? snapshot.data().coins : null);
+                if (document.getElementById('chatModal')) renderPeople();
+                showCoinPopup();
             }, (error) => console.error(error));
             supportTimer = setInterval(apply, 5000);
         }
@@ -5231,6 +5312,7 @@
             keepUnsynced = !failure || local !== null;
             window.onDataChanged = dataChanged;
             processInvites();
+            showCoinPopup(); // אם ההודעה על מטבעות הגיעה לפני שהנתונים נטענו
 
             gate.style.display = 'none';
             bar.style.display = 'flex';
@@ -5710,7 +5792,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '0e19aa05d61b';
+        var VERSION = '55fc38772606';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
