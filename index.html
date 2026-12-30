@@ -933,6 +933,15 @@
         window.shopSpent = function(owned) {
             return (owned || []).reduce(function(sum, key) { var item = shopItem(String(key).split(':')[0], String(key).split(':')[1]); return sum + (item ? RARITY[item.rarity].price : 0); }, 0);
         };
+        // המטבע של האתר: הלוגו בצורת מטבע, מסתובב פעם בחצי דקה
+        window.coinIcon = function(size) {
+            var coin = document.createElement('img');
+            coin.className = 'site-coin';
+            coin.src = document.getElementById('siteLogo').src;
+            coin.alt = 'מטבעות';
+            coin.style.width = coin.style.height = size + 'px';
+            return coin;
+        };
         window.myCoins = function() { return Math.max(0, window.earnedCoins() - window.shopSpent(chatSettings.owned)); };
         window.myStyle = function() { return Object.assign({}, chatSettings.equipped); };
         // פריטים בלעדיים מצוירים רק אצל בעל האתר (לפי shared/owner, שרק הוא יכול לכתוב)
@@ -946,7 +955,10 @@
         };
         // בפעם הראשונה בעל האתר מקבל את התואר הגבוה ביותר
         window.giveOwnerTitle = function() {
-            if (chatSettings.ownerTitle) return;
+            // תואר מהחנות שנבחר כשהיה בחינם חוזר לתואר הבלעדי
+            var current = window.myStyle().title, item = shopItem('title', current);
+            var unpaid = item && item.rarity !== 'exclusive' && (chatSettings.owned || []).indexOf('title:' + current) === -1;
+            if (chatSettings.ownerTitle && !unpaid) return;
             var equipped = window.myStyle();
             equipped.title = 'boss';
             if (!equipped.frame) equipped.frame = 'crown';
@@ -997,9 +1009,7 @@
             modal.dataset.kind = kind;
             var card = make('div', 'width:100%;max-width:520px;margin:auto;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:16px;color:#fff');
             var top = make('div', 'display:flex;align-items:center;gap:10px;margin-bottom:12px');
-            var coin = make('img', 'width:28px;height:28px;border-radius:50%;border:2px solid #fbbf24');
-            coin.src = document.getElementById('siteLogo').src;
-            coin.alt = 'מטבעות';
+            var coin = window.coinIcon(30);
             var balance = make('div', 'font-weight:900;font-size:19px', String(window.myCoins()));
             balance.id = 'shopCoins';
             var close = make('button', 'width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff', '✕');
@@ -1021,7 +1031,7 @@
                 .sort(function(a, b) { return (SHOP[kind][b].rarity === 'exclusive') - (SHOP[kind][a].rarity === 'exclusive'); })
                 .forEach(function(id) {
                 var item = SHOP[kind][id], rarity = RARITY[item.rarity], key = kind + ':' + id;
-                var owned = (isOwner && (kind === 'title' || item.rarity === 'exclusive')) || (chatSettings.owned || []).indexOf(key) !== -1, on = window.myStyle()[kind] === id;
+                var owned = (isOwner && item.rarity === 'exclusive') || (chatSettings.owned || []).indexOf(key) !== -1, on = window.myStyle()[kind] === id;
                 var box = make('div', 'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:#0b0f19;border:2px solid ' + rarity.color + ';border-radius:14px;padding:12px 8px');
                 box.className = 'shop-item';
                 box.dataset.key = key;
@@ -1034,7 +1044,7 @@
                 buy.type = 'button';
                 if (on) { buy.textContent = '✓ בשימוש (להסרה)'; buy.style.background = '#15803d'; }
                 else if (owned) { buy.textContent = 'להשתמש'; buy.style.background = '#1d4ed8'; }
-                else { buy.textContent = '🪙 ' + rarity.price; buy.style.background = window.myCoins() >= rarity.price ? '#b45309' : '#374151'; }
+                else { buy.append(window.coinIcon(22), document.createTextNode(String(rarity.price))); buy.classList.add('price'); buy.style.background = window.myCoins() >= rarity.price ? '#b45309' : '#374151'; }
                 buy.onclick = function() {
                     var equipped = window.myStyle();
                     if (on) { delete equipped[kind]; saveShop({ equipped: equipped }); }
@@ -2432,7 +2442,7 @@
                 '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
                 '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
                 '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
-                '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">🪙&emsp;מטבעות</button>' +
+                '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">מטבעות</button>' +
                 '<div id="scarePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155"></div>' +
                 (closed ?
                     '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
@@ -2458,6 +2468,7 @@
                 modal.querySelector('#closureWhy').textContent = siteClosure.reason ? 'סיבה: ' + siteClosure.reason : '';
             }
             on('#accessExit', function() { modal.remove(); });
+            modal.querySelector('#accessCoins').prepend(window.coinIcon(24), '\u2003');
             on('#accessCoins', function() { modal.remove(); openCoinsModal(); });
             on('#accessScare', function() {
                 var panel = modal.querySelector('#scarePanel');
@@ -2521,10 +2532,11 @@
             modal.dir = 'rtl';
             modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto';
             modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">🪙 מטבעות</h2>' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">מטבעות</h2>' +
                 '<button type="button" id="coinsClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
                 '<div id="coinsList"><p style="color:#94a3b8">טוען...</p></div></div>';
             document.body.appendChild(modal);
+            modal.querySelector('h2').prepend(window.coinIcon(28), ' ');
             modal.querySelector('#coinsClose').onclick = function() { modal.remove(); };
             var list = modal.querySelector('#coinsList');
             function fail(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
@@ -4524,7 +4536,7 @@
             const layer = (css) => box.appendChild(el('div', 'position:absolute;' + css));
             layer('inset:0;background:#7f1d1d;border-radius:12px;z-index:1');
             const letter = layer('left:8%;right:8%;top:10%;bottom:8%;background:#fff8e7;border-radius:8px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:8%;box-sizing:border-box;color:#7f1d1d;font-weight:900;font-size:20px');
-            letter.textContent = '🪙 יש לך מתנה!';
+            letter.append(window.coinIcon(34), el('div', '', 'יש לך מתנה!'));
             layer('inset:0;background:#dc2626;border-radius:12px;z-index:3;clip-path:polygon(0 0,50% 58%,100% 0,100% 100%,0 100%)');
             layer('inset:0;background:#b91c1c;border-radius:12px;z-index:3;clip-path:polygon(0 100%,50% 48%,100% 100%)');
             const flap = layer('left:0;right:0;top:0;height:62%;background:#ef4444;z-index:4;transform-origin:top;clip-path:polygon(0 0,100% 0,50% 100%)');
@@ -4602,9 +4614,7 @@
             const coins = el('div', 'flex-shrink:0;display:flex;align-items:center;gap:6px;font-weight:900;font-size:18px');
             coins.id = 'coinCount';
             coins.title = 'המטבעות שלי';
-            const coin = el('img', 'width:30px;height:30px;border-radius:50%;border:2px solid #fbbf24');
-            coin.src = document.getElementById('siteLogo').src;
-            coin.alt = 'מטבעות';
+            const coin = window.coinIcon(30);
             coins.append(coin, el('span', '', String(window.myCoins())));
             top.append(el('div', 'font-weight:900;font-size:17px', 'להזמין חברים'), coins);
             const buttons = el('div', 'display:flex;gap:8px');
@@ -5609,6 +5619,9 @@
     </style>
     <style>
         /* ===== עיצובים מהחנות ===== */
+        .site-coin { display:inline-block; flex-shrink:0; vertical-align:middle; box-sizing:border-box; border-radius:50%; border:2px solid #fbbf24; animation:coinTurn 30s linear infinite; }
+        button.price { display:flex; align-items:center; justify-content:center; gap:6px; }
+        @keyframes coinTurn { 0%, 96% { transform:rotateY(0); } 100% { transform:rotateY(360deg); } }
         .frame-white { border:3px solid #fff !important; }
         .frame-green { border:3px solid #22c55e !important; }
         .frame-blue { border:3px solid #3b82f6 !important; }
@@ -6061,7 +6074,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'acd326108602';
+        var VERSION = 'cbf1c602f375';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
