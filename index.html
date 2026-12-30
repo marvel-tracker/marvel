@@ -5159,7 +5159,10 @@
             input.placeholder = 'כתבו שאלה על האתר...';
             input.autocomplete = 'off';
             input.maxLength = 200;
-            var send = make('button', 'flex-shrink:0;padding:11px 16px;border-radius:10px;background:#e62429;color:#fff;font-weight:800', 'שאלה');
+            var send = make('button', 'flex-shrink:0;min-width:52px;padding:11px 16px;border-radius:10px;background:#e62429;color:#fff;font-weight:800;font-size:18px');
+            var plane = '<i class="fas fa-paper-plane" aria-hidden="true" style="display:inline-block;transform:scaleX(-1)"></i>';
+            send.innerHTML = plane;
+            send.setAttribute('aria-label', 'שליחה');
             send.id = 'helpSend';
             function scrollDown() { log.scrollTop = log.scrollHeight; }
             function say(mine) {
@@ -5193,7 +5196,7 @@
             var cancelEdit = button('ביטול', 'padding:6px 12px;border-radius:8px;background:#334155;color:#fff;font-weight:800', function () { stopEdit(); input.value = ''; });
             cancelEdit.id = 'helpEditCancel';
             editBar.append(make('span', 'flex:1', '✏️ עורכים הודעה'), cancelEdit);
-            function stopEdit() { editing = null; editBar.style.display = 'none'; send.textContent = 'שאלה'; }
+            function stopEdit() { editing = null; editBar.style.display = 'none'; send.innerHTML = plane; }
             // כל שאלה והתשובה שלה הן זוג: מחיקה מוחקת את שתיהן, ועריכה מביאה תשובה חדשה
             function addTurn(content, result, text) {
                 var turn = { question: say(true), answer: say(false), timer: null };
@@ -5303,6 +5306,7 @@
             { title: 'רשימה חדשה', text: 'כאן יוצרים רשימה משלכם.', find: one('#addCategoryBtn') },
             { title: 'ניהול רשימות', text: 'כאן משנים שם לרשימה או מוחקים רשימה.', find: one('#categorySettingsBtn') },
             { title: 'סימון נצפה', text: 'לחיצה על העיגול מסמנת שצפיתם. לחיצה על התמונה פותחת את פרטי הסרט והטריילר.', find: one('#moviesGrid [onclick*="toggleWatched"]:not([hidden])') },
+            { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
             { title: 'דירוג סרטים ⭐', text: 'בתוך הסרט כותבים ציון בין 1 ל-10 ולוחצים "שמירה".', find: one('#ratingBox'), movie: true },
             { title: 'הדירוגים שלי', text: 'כל הסרטים שדירגתם, במקום אחד.', find: one('#categoryTabs [onclick*="ratings"]') },
             { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
@@ -5403,7 +5407,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '3069a4abe17d';
+        var VERSION = '757b94ef8b38';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
