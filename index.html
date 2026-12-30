@@ -3752,22 +3752,32 @@
         const markRead = (chatId, time) => { try { localStorage.setItem(readKey(chatId), String(time)); } catch (_) {} };
         const isUnread = (uid) => {
             const chat = myChats[chatIdWith(uid)];
-            return !!chat && chat.lastFrom !== activeUser.uid && chat.lastAt > lastRead(chatIdWith(uid));
+            return !!chat && !chat.unchecked && chat.lastFrom !== activeUser.uid && chat.lastAt > lastRead(chatIdWith(uid));
         };
         // לפני שמציגים "חדש" בודקים שההודעה עדיין קיימת (ייתכן שנמחקה)
         const lastMessage = async (chatId) => (await getDocs(query(collection(db, 'chats/' + chatId + '/messages'), orderBy('created'), limitToLast(1)))).docs[0]?.data();
-        function checkUnread(uid) {
-            Object.entries(myChats).forEach(async ([chatId, chat]) => {
-                if (chat.lastFrom === uid || !(chat.lastAt > lastRead(chatId))) return;
+        let checkedChats = {};
+        function receiveChats(raw, uid) {
+            const toCheck = [];
+            myChats = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => {
+                if (chat.lastFrom === uid || !(chat.lastAt > lastRead(chatId))) return [chatId, chat];
+                const known = checkedChats[chatId];
+                if (known && known.at === chat.lastAt && known.from === chat.lastFrom) return [chatId, known.chat];
+                toCheck.push([chatId, chat]);
+                return [chatId, { ...chat, unchecked: true }];
+            }));
+            toCheck.forEach(async ([chatId, chat]) => {
+                let result = chat;
                 try {
                     const last = await lastMessage(chatId);
-                    if (activeUser?.uid !== uid || myChats[chatId] !== chat) return;
-                    myChats[chatId] = { ...chat, lastAt: last ? last.created : 0, lastFrom: last ? last.from : '' };
-                    if (myChats[chatId].lastAt !== chat.lastAt || myChats[chatId].lastFrom !== chat.lastFrom) {
-                        updateChatBadge();
-                        renderPeople();
-                    }
+                    result = { ...chat, lastAt: last ? last.created : 0, lastFrom: last ? last.from : '' };
                 } catch (error) { console.error(error); }
+                const now = myChats[chatId];
+                if (activeUser?.uid !== uid || !now?.unchecked || now.lastAt !== chat.lastAt) return;
+                checkedChats[chatId] = { at: chat.lastAt, from: chat.lastFrom, chat: result };
+                myChats[chatId] = result;
+                updateChatBadge();
+                renderPeople();
             });
         }
         async function publishToDirectory(user, data) {
@@ -4213,16 +4223,16 @@
         function watchChats(user) {
             if (stopChats) { stopChats(); stopChats = null; }
             myChats = {};
+            checkedChats = {};
             if (stopFriends) { stopFriends(); stopFriends = null; }
             friendships = {};
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
             if (!user) return;
             stopChats = onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', user.uid)), (snapshot) => {
-                myChats = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
+                receiveChats(Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()])), user.uid);
                 updateChatBadge();
                 renderPeople();
-                checkUnread(user.uid);
             }, (error) => console.error(error));
             stopFriends = onSnapshot(query(collection(db, 'friendships'), where('members', 'array-contains', user.uid)), (snapshot) => {
                 friendships = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
@@ -4565,11 +4575,12 @@
         })();
     </script>
     <script id="autoUpdate">
-    // כשמתפרסמת גרסה חדשה, הדף מתרענן לבד ומציג "האתר עודכן"
+    // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     (function () {
-        var KEY = 'marvelUpdated', current = '';
-        function tag(response) { return response.ok ? (response.headers.get('etag') || response.headers.get('last-modified') || '') : ''; }
-        // לא מרעננים באמצע כתיבה או עריכת סרט, כדי לא למחוק למשתמש את מה שכתב
+        var VERSION = '9077fa3038c7';
+        var FROM = 'marvelUpdatedFrom', TRIED = 'marvelUpdateTried';
+        function read(key) { try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; } }
+        // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
         function busy() {
             var field = document.activeElement;
             if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && field.value) return true;
@@ -4578,24 +4589,21 @@
             return (editor && !editor.classList.contains('hidden')) || !!(chat && chat.value) || !!window.chatRecording;
         }
         function check() {
-            if (!current || document.hidden) return;
-            fetch(location.pathname + '?check=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).then(function (response) {
-                var latest = tag(response);
-                if (!latest || latest === current || busy()) return;
-                var last = 0;
-                try { last = Number(sessionStorage.getItem(KEY + 'At')) || 0; } catch (e) {}
-                if (Date.now() - last < 120000) return;
-                try { sessionStorage.setItem(KEY, '1'); sessionStorage.setItem(KEY + 'At', String(Date.now())); } catch (e) {}
-                location.replace(location.pathname + '?u=' + Date.now());
+            if (document.hidden) return;
+            fetch('version.txt?check=' + Date.now(), { cache: 'no-store' }).then(function (response) {
+                return response.ok ? response.text() : '';
+            }).then(function (text) {
+                var latest = text.trim();
+                // כל גרסה חדשה גורמת לרענון אחד לכל היותר
+                if (!/^[0-9a-f]{12}$/.test(latest) || latest === VERSION || latest === read(TRIED) || busy()) return;
+                try { sessionStorage.setItem(TRIED, latest); sessionStorage.setItem(FROM, VERSION); } catch (e) { return; }
+                location.replace(location.pathname + '?u=' + latest);
             }).catch(function () {});
         }
-        // הגרסה שממנה הדף הזה נטען
-        fetch(location.href, { cache: 'force-cache' }).then(function (response) { current = tag(response); check(); }).catch(function () {});
-        setInterval(check, 60000);
-        document.addEventListener('visibilitychange', check);
-        var updated = false;
-        try { updated = sessionStorage.getItem(KEY) === '1'; sessionStorage.removeItem(KEY); } catch (e) {}
-        if (updated) {
+        // ההודעה מוצגת רק אם אחרי הרענון באמת נטענה גרסה אחרת
+        var from = read(FROM);
+        try { sessionStorage.removeItem(FROM); } catch (e) {}
+        if (from && from !== VERSION) {
             var banner = document.createElement('div');
             banner.id = 'updatedBanner';
             banner.dir = 'rtl';
@@ -4604,6 +4612,9 @@
             document.body.appendChild(banner);
             setTimeout(function () { banner.remove(); }, 5000);
         }
+        check();
+        setInterval(check, 60000);
+        document.addEventListener('visibilitychange', check);
     })();
     </script>
 </body>
