@@ -7420,7 +7420,7 @@
             var stage = make('div', 'position:relative;height:300px;perspective:900px');
             var glow = make('div', 'position:absolute;left:50%;top:44%;width:280px;height:280px;margin:-140px 0 0 -140px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.55),rgba(251,191,36,0) 68%);opacity:0');
             var gift = window.giftBox('pink'), box = gift.node;
-            box.style.cssText += ';position:absolute;left:50%;bottom:22px;margin-left:-140px';
+            box.style.cssText += ';position:absolute;left:50%;bottom:22px;margin-left:-110px;scale:.85;transform-origin:50% 100%';
             stage.append(glow, box);
             var note = make('p', 'min-height:26px;margin-top:10px;font-weight:800;color:#cbd5e1');
             body.append(stage, note);
@@ -8042,7 +8042,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '15d0a145c36c';
+        var VERSION = '9dcd8c328588';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
