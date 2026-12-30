@@ -3754,6 +3754,22 @@
             const chat = myChats[chatIdWith(uid)];
             return !!chat && chat.lastFrom !== activeUser.uid && chat.lastAt > lastRead(chatIdWith(uid));
         };
+        // לפני שמציגים "חדש" בודקים שההודעה עדיין קיימת (ייתכן שנמחקה)
+        const lastMessage = async (chatId) => (await getDocs(query(collection(db, 'chats/' + chatId + '/messages'), orderBy('created'), limitToLast(1)))).docs[0]?.data();
+        function checkUnread(uid) {
+            Object.entries(myChats).forEach(async ([chatId, chat]) => {
+                if (chat.lastFrom === uid || !(chat.lastAt > lastRead(chatId))) return;
+                try {
+                    const last = await lastMessage(chatId);
+                    if (activeUser?.uid !== uid || myChats[chatId] !== chat) return;
+                    myChats[chatId] = { ...chat, lastAt: last ? last.created : 0, lastFrom: last ? last.from : '' };
+                    if (myChats[chatId].lastAt !== chat.lastAt || myChats[chatId].lastFrom !== chat.lastFrom) {
+                        updateChatBadge();
+                        renderPeople();
+                    }
+                } catch (error) { console.error(error); }
+            });
+        }
         async function publishToDirectory(user, data) {
             try { await setDoc(doc(db, 'directory', user.uid), data, { merge: true }); }
             catch (error) { console.error(error); }
@@ -3979,17 +3995,34 @@
                 remove.type = 'button';
                 remove.className = 'delete-message';
                 remove.setAttribute('aria-label', 'מחיקה אצל כולם');
-                let timer = null;
-                remove.onclick = async () => {
-                    // לחיצה ראשונה מבקשת אישור, שנייה מוחקת
-                    if (!timer) {
-                        remove.textContent = 'למחוק אצל כולם? לחצו שוב';
-                        timer = setTimeout(() => { remove.textContent = '🗑'; timer = null; }, 4000);
-                        return;
-                    }
-                    clearTimeout(timer);
-                    try { await deleteDoc(doc(db, 'chats/' + chatId + '/messages', messageId)); }
-                    catch (error) { window.showToast('לא נמחק (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+                remove.onclick = () => {
+                    remove.style.display = 'none';
+                    const ask = el('div', 'display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-top:6px;direction:rtl');
+                    ask.className = 'delete-ask';
+                    const choice = (text, color, name) => {
+                        const button = el('button', 'padding:8px 12px;border-radius:8px;color:#fff;font-weight:800;font-size:13px;background:' + color, text);
+                        button.type = 'button';
+                        button.className = name;
+                        ask.appendChild(button);
+                        return button;
+                    };
+                    choice('מחיקה אצל כולם', '#450a0a', 'delete-yes').onclick = async () => {
+                        ask.remove();
+                        try {
+                            await deleteDoc(doc(db, 'chats/' + chatId + '/messages', messageId));
+                        } catch (error) {
+                            remove.style.display = '';
+                            window.showToast('לא נמחק (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                            return;
+                        }
+                        // מעדכנים את השיחה כדי שלא יישאר "חדש" על הודעה שנמחקה
+                        try {
+                            const last = await lastMessage(chatId);
+                            await setDoc(doc(db, 'chats', chatId), { members: chatId.split('_'), lastAt: last ? last.created : 0, lastFrom: last ? last.from : '' });
+                        } catch (error) { console.error(error); }
+                    };
+                    choice('ביטול', '#334155', 'delete-no').onclick = () => { ask.remove(); remove.style.display = ''; };
+                    bubble.appendChild(ask);
                 };
                 foot.appendChild(remove);
             }
@@ -4189,6 +4222,7 @@
                 myChats = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
                 updateChatBadge();
                 renderPeople();
+                checkUnread(user.uid);
             }, (error) => console.error(error));
             stopFriends = onSnapshot(query(collection(db, 'friendships'), where('members', 'array-contains', user.uid)), (snapshot) => {
                 friendships = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
