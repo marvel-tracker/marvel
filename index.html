@@ -2725,9 +2725,9 @@
                 '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
                 '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
                 '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
+                '<div id="scarePanel" style="display:none;padding:14px;border-radius:0 0 10px 10px;background:#111827;border:2px solid #6d28d9;border-top:0"></div>' +
                 '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">מטבעות</button>' +
                 '<button type="button" id="accessGift" style="' + button + 'background:#be185d">🎁 מתנה מהחנות</button>' +
-                '<div id="scarePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155"></div>' +
                 (closed ?
                     '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
                     '<p id="closureWhy" style="color:#fca5a5;white-space:pre-wrap;overflow-wrap:anywhere"></p>' +
@@ -2757,8 +2757,10 @@
             on('#accessGift', function() { modal.remove(); openGiftModal(); });
             on('#accessScare', function() {
                 var panel = modal.querySelector('#scarePanel');
-                if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
+                var opener = modal.querySelector('#accessScare');
+                if (panel.style.display !== 'none') { panel.style.display = 'none'; opener.style.borderRadius = '10px'; return; }
                 panel.style.display = 'block';
+                opener.style.borderRadius = '10px 10px 0 0';
                 listScareTargets(panel);
             });
             on('#accessAnnounce', function() { modal.remove(); openAnnounceModal(); });
@@ -6486,7 +6488,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'f267f7ab6121';
+        var VERSION = 'fec46e554809';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
