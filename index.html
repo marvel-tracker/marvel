@@ -4336,6 +4336,7 @@
             screen.dir = 'rtl';
             screen.setAttribute('role', 'dialog');
             const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:2px solid #fbbf24;border-radius:22px;padding:28px 22px;color:#fff;box-shadow:0 0 60px rgba(251,191,36,.35)');
+            const totalLine = el('p', 'font-size:18px;font-weight:900;color:#fbbf24;margin-top:10px', 'סך המטבעות שלך: ' + total);
             const coin = el('img', 'width:130px;height:130px;border-radius:50%;border:5px solid #fbbf24;display:block;margin:0 auto');
             coin.src = document.getElementById('siteLogo').src;
             coin.alt = 'מטבע';
@@ -4352,10 +4353,83 @@
                 el('p', 'font-size:17px;font-weight:700;color:#cbd5e1;line-height:1.6', gift > 0
                     ? '🎁 מתנה מהמנהל: ' + (count === 1 ? 'מטבע אחד נוסף' : count + ' מטבעות נוספים') + ' לחשבון שלך. תיהנו!'
                     : (count === 1 ? 'חבר שהזמנת יצר' : 'חברים שהזמנת יצרו') + ' חשבון דרך הקישור שלך. כל הכבוד, ותודה שהגדלת את הקהילה!'),
-                el('p', 'font-size:18px;font-weight:900;color:#fbbf24;margin-top:10px', 'סך המטבעות שלך: ' + total),
+                totalLine,
                 ok);
             screen.appendChild(card);
             document.body.appendChild(screen);
+            openEnvelope(screen, card, coin, totalLine, total - count, total);
+        }
+        // מעטפה נוחתת, רועדת ונפתחת, המכתב יוצא ממנה ואז ההודעה. נגיעה במסך מדלגת
+        function openEnvelope(screen, card, coin, totalLine, before, total) {
+            if (!card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            card.style.visibility = 'hidden';
+            screen.style.overflow = 'hidden';
+            const stage = el('div', 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;perspective:900px;cursor:pointer');
+            stage.id = 'coinEnvelope';
+            const box = el('div', 'position:relative;width:min(280px,78vw);aspect-ratio:3/2;filter:drop-shadow(0 18px 30px rgba(0,0,0,.6))');
+            const layer = (css) => box.appendChild(el('div', 'position:absolute;' + css));
+            layer('inset:0;background:#7f1d1d;border-radius:12px;z-index:1');
+            const letter = layer('left:8%;right:8%;top:10%;bottom:8%;background:#fff8e7;border-radius:8px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:8%;box-sizing:border-box;color:#7f1d1d;font-weight:900;font-size:20px');
+            letter.textContent = '🪙 יש לך מתנה!';
+            layer('inset:0;background:#dc2626;border-radius:12px;z-index:3;clip-path:polygon(0 0,50% 58%,100% 0,100% 100%,0 100%)');
+            layer('inset:0;background:#b91c1c;border-radius:12px;z-index:3;clip-path:polygon(0 100%,50% 48%,100% 100%)');
+            const flap = layer('left:0;right:0;top:0;height:62%;background:#ef4444;z-index:4;transform-origin:top;clip-path:polygon(0 0,100% 0,50% 100%)');
+            const seal = box.appendChild(el('img', 'position:absolute;left:calc(50% - 26px);top:calc(62% - 30px);width:52px;height:52px;border-radius:50%;border:3px solid #fbbf24;z-index:5'));
+            seal.src = coin.src;
+            seal.alt = '';
+            stage.appendChild(box);
+            screen.appendChild(stage);
+            const timers = [];
+            let shown = false;
+            const later = (time, action) => timers.push(setTimeout(() => { if (screen.isConnected) action(); }, time));
+            const play = (node, frames, duration, more) => node.animate(frames, Object.assign({ duration, fill: 'forwards', easing: 'ease-in-out' }, more));
+            const reveal = () => {
+                if (shown) return;
+                shown = true;
+                timers.forEach(clearTimeout);
+                stage.remove();
+                screen.style.overflow = 'auto';
+                card.style.visibility = '';
+                play(card, [{ opacity: 0, transform: 'scale(.3) translateY(120px)' }, { opacity: 1, transform: 'scale(1.06)', offset: .7 }, { opacity: 1, transform: 'scale(1)' }], 650, { easing: 'ease-out' });
+                play(coin, [{ transform: 'rotateY(0deg) scale(.4)' }, { transform: 'rotateY(1080deg) scale(1.15)', offset: .85 }, { transform: 'rotateY(1080deg) scale(1)' }], 1500, { easing: 'ease-out' });
+                // הסכום עולה בהדרגה
+                const start = performance.now();
+                const count = (now) => {
+                    const part = Math.min(1, Math.max(0, (now - start) / 1200));
+                    totalLine.textContent = 'סך המטבעות שלך: ' + Math.round(before + (total - before) * part);
+                    if (part < 1 && screen.isConnected) requestAnimationFrame(count);
+                };
+                count(start);
+                confetti(screen);
+            };
+            stage.onclick = reveal;
+            play(box, [{ transform: 'translateY(-80vh) rotate(-25deg)' }, { transform: 'translateY(18px) rotate(6deg)', offset: .7 }, { transform: 'translateY(-8px) rotate(-3deg)', offset: .85 }, { transform: 'translateY(0) rotate(0)' }], 800);
+            later(900, () => play(box, [0, -7, 7, -6, 6, -3, 0].map((turn) => ({ transform: 'rotate(' + turn + 'deg)' })), 600));
+            later(1550, () => {
+                play(seal, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.8) rotate(180deg)', opacity: 0 }], 350);
+                play(flap, [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(180deg)' }], 600);
+            });
+            later(1850, () => { flap.style.zIndex = '1'; });
+            later(2200, () => play(letter, [{ transform: 'translateY(0)' }, { transform: 'translateY(-72%)' }], 700));
+            later(3200, () => play(box, [{ transform: 'translateY(0) scale(1)', opacity: 1 }, { transform: 'translateY(90px) scale(.6)', opacity: 0 }], 350));
+            later(3550, reveal);
+        }
+        function confetti(screen) {
+            const layer = el('div', 'position:fixed;inset:0;overflow:hidden;pointer-events:none');
+            layer.className = 'confetti';
+            const colors = ['#e62429', '#fbbf24', '#38bdf8', '#a78bfa', '#4ade80', '#fff'];
+            for (let i = 0; i < 90; i++) {
+                const piece = el('div', 'position:absolute;left:50%;top:40%;width:' + (6 + Math.random() * 6) + 'px;height:' + (9 + Math.random() * 8) + 'px;background:' + colors[i % colors.length]);
+                layer.appendChild(piece);
+                const x = (Math.random() - .5) * window.innerWidth * 1.1, up = -(80 + Math.random() * 260), turn = Math.random() * 1080 - 540;
+                piece.animate([
+                    { transform: 'translate(0,0) rotate(0)', opacity: 1 },
+                    { transform: 'translate(' + x * .7 + 'px,' + up + 'px) rotate(' + turn / 2 + 'deg)', opacity: 1, offset: .35 },
+                    { transform: 'translate(' + x + 'px,' + window.innerHeight * .7 + 'px) rotate(' + turn + 'deg)', opacity: 0 }
+                ], { duration: 1700 + Math.random() * 1200, delay: Math.random() * 150, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'both' });
+            }
+            screen.appendChild(layer);
+            setTimeout(() => layer.remove(), 3200);
         }
         function inviteLink() {
             return location.origin + location.pathname + '?invite=' + activeUser.uid + '&code=' + window.makeInviteCode();
@@ -5792,7 +5866,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '55fc38772606';
+        var VERSION = '977edebabb0a';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
