@@ -153,7 +153,7 @@
                 היקום הקולנועי של מארוול
             </h1>
             
-            <div class="max-w-xl mx-auto pt-3">
+            <div id="progressBox" class="max-w-xl mx-auto pt-3">
                 <div class="flex justify-between items-center text-sm sm:text-base text-slate-300 mb-2 font-semibold">
                     <span><i class="fas fa-chart-line text-marvel-red ml-1"></i> התקדמות צפייה: <span id="progressList">הכל</span></span>
                     <span id="progressText" class="text-white font-black tabular-nums">0 / 43 (0%)</span>
@@ -2718,6 +2718,10 @@
             var watchedCount = released.filter(function(m) { return watchedMovies.indexOf(m.id) !== -1; }).length;
             var percent = totalCount > 0 ? Math.round((watchedCount / totalCount) * 100) : 0;
 
+            // ברשימת הסרטים העתידיים אין פס התקדמות
+            var progressBox = document.getElementById('progressBox');
+            if (progressBox) progressBox.style.display = currentCategory === 'upcoming' ? 'none' : '';
+
             var progressText = document.getElementById('progressText');
             var progressBar = document.getElementById('progressBar');
 
@@ -3820,7 +3824,10 @@
         function placeAnnouncements(stack) {
             const label = document.getElementById('progressText')?.parentElement;
             if (!label) return;
-            const barTop = label.getBoundingClientRect().top + window.scrollY;
+            // כשהפס מוסתר (סרטים עתידיים) ההודעה מוצגת באותו אזור, מתחת לכותרת
+            const box = document.getElementById('progressBox');
+            const before = box.previousElementSibling;
+            const barTop = box.style.display === 'none' ? before.getBoundingClientRect().bottom + window.scrollY + 12 : label.getBoundingClientRect().top + window.scrollY;
             const lowest = window.innerHeight - stack.offsetHeight - 8;
             stack.style.top = Math.max(8, Math.min(lowest, barTop - stack.offsetHeight - 8)) + 'px';
         }
@@ -3876,6 +3883,7 @@
         let checkedChats = {};
         function receiveChats(raw, uid) {
             peerReads = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => [chatId, chat.read || {}]));
+            chatCleared = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => [chatId, chat.cleared?.[uid] || 0]));
             paintTicks();
             const toCheck = [];
             myChats = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => {
@@ -4103,6 +4111,8 @@
         }
         // אישורי קריאה: בכל שיחה נשמר read[uid] = הזמן של ההודעה האחרונה שהמשתמש ראה
         let peerReads = {}, refreshConversation = null;
+        // cleared[uid] = ניקוי צ'אט: ההודעות עד הזמן הזה מוסתרות רק אצל המשתמש הזה
+        let chatCleared = {};
         function paintTicks() {
             const box = document.getElementById('chatMessages');
             if (!box || !openPeer) return;
@@ -4380,6 +4390,45 @@
                 photo.disabled = false;
             };
             mic.onclick = () => recordVoice(form, mic, (audio) => post({ audio }));
+            const clear = el('button', 'flex-shrink:0;width:38px;height:38px;border-radius:50%;background:#1e293b;color:#fff;font-size:17px', '🧹');
+            clear.type = 'button';
+            clear.id = 'chatClear';
+            clear.title = "ניקוי צ'אט";
+            clear.setAttribute('aria-label', "ניקוי צ'אט");
+            card.firstChild.insertBefore(clear, card.firstChild.lastChild);
+            let docs = [];
+            clear.onclick = () => {
+                if (document.getElementById('clearAsk')) return;
+                const ask = el('div', 'position:fixed;inset:0;z-index:2;background:rgba(0,0,0,.9);display:flex;padding:16px;overflow-y:auto');
+                ask.id = 'clearAsk';
+                const box = el('div', 'margin:auto;width:100%;max-width:340px;box-sizing:border-box;text-align:center;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:20px');
+                const choice = (text, color, name, action) => {
+                    const button = el('button', 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:10px;color:#fff;font-weight:800;background:' + color, text);
+                    button.type = 'button';
+                    button.id = name;
+                    button.onclick = action;
+                    return button;
+                };
+                box.append(el('div', 'font-size:20px;font-weight:900', "לנקות את הצ'אט?"),
+                    el('p', 'color:#94a3b8;font-size:14px;font-weight:700;margin-top:8px', 'ההודעות יימחקו רק אצלך. אצל ' + (person.name || 'הצד השני') + ' הן נשארות.'),
+                    choice('ניקוי אצלי', '#b91c1c', 'clearYes', async () => {
+                        ask.remove();
+                        const upTo = docs.reduce((latest, d) => Math.max(latest, d.data().created), 0);
+                        if (!upTo) return;
+                        try {
+                            await setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), cleared: { [me]: upTo } }, { merge: true });
+                        } catch (error) {
+                            window.showToast("הצ'אט לא נוקה (" + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                            return;
+                        }
+                        chatCleared[id] = upTo;
+                        markRead(id, upTo);
+                        render();
+                    }),
+                    choice('ביטול', '#334155', 'clearNo', () => ask.remove()));
+                ask.appendChild(box);
+                card.parentElement.appendChild(ask);
+            };
             // וי כחול נשלח רק כשהשיחה באמת על המסך
             let incoming = 0, reported = 0;
             const sendReadReceipt = () => {
@@ -4391,13 +4440,14 @@
             };
             // גם חזרה לאתר, ומעבר ליום חדש בחצות
             refreshConversation = () => { sendReadReceipt(); paintDays(messages); };
-            stopMessages = onSnapshot(query(collection(db, 'chats/' + id + '/messages'), orderBy('created'), limitToLast(200)), (snapshot) => {
+            const render = () => {
+                const visible = docs.filter((d) => d.data().created > (chatCleared[id] || 0));
                 const shown = new Map([...messages.querySelectorAll('.chat-bubble')].map((node) => [node.dataset.id, node]));
                 [...messages.children].forEach((node) => { if (!node.classList.contains('chat-bubble')) node.remove(); });
-                if (!snapshot.docs.length) messages.appendChild(el('p', 'color:#64748b;text-align:center', 'עדיין אין הודעות. כתבו את הראשונה 👋'));
+                if (!visible.length) messages.appendChild(el('p', 'color:#64748b;text-align:center', 'עדיין אין הודעות. כתבו את הראשונה 👋'));
                 let latest = 0, added = false;
                 incoming = 0;
-                snapshot.docs.forEach((d) => {
+                visible.forEach((d) => {
                     const m = d.data();
                     latest = Math.max(latest, m.created);
                     if (m.from !== me) incoming = Math.max(incoming, m.created);
@@ -4412,6 +4462,10 @@
                 if (latest) markRead(id, latest);
                 sendReadReceipt();
                 updateChatBadge();
+            };
+            stopMessages = onSnapshot(query(collection(db, 'chats/' + id + '/messages'), orderBy('created'), limitToLast(200)), (snapshot) => {
+                docs = snapshot.docs;
+                render();
             }, (error) => {
                 messages.textContent = '';
                 messages.appendChild(el('p', 'color:#f87171;text-align:center', 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')'));
@@ -4970,7 +5024,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'd34a646f53de';
+        var VERSION = '8d6fad05e8ec';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
