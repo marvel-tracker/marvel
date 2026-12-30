@@ -121,8 +121,8 @@
                     <i id="adminLockIcon" class="fas fa-lock"></i>
                     <span id="adminLockText" class="hidden md:inline">קוד מנהל</span>
                 </button>
-                <button id="announceBtn" type="button" title="הודעה לכולם" aria-label="הודעה לכולם" onclick="window.openAnnounceModal()" style="display:none"
-                    class="bg-slate-800 border border-slate-700 text-rose-400 hover:border-rose-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-bullhorn"></i> <span class="hidden md:inline">הודעה</span></button>
+                <button id="accessBtn" type="button" title="גישות" aria-label="גישות" onclick="window.openAccessModal()" style="display:none"
+                    class="bg-slate-800 border border-slate-700 text-rose-400 hover:border-rose-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-sliders-h"></i> <span class="hidden md:inline">גישות</span></button>
                 <button id="usersBtn" type="button" title="משתמשים" onclick="window.openUsersModal()" style="display:none"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
                 <button id="chatBtn" type="button" title="צ'אט" aria-label="צ'אט" style="position:relative"
@@ -1909,9 +1909,11 @@
 
         function updateUsersButton() {
             document.getElementById('usersBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
-            document.getElementById('announceBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
+            document.getElementById('accessBtn').style.display = isOwner && isAdminLoggedIn ? '' : 'none';
             var announce = document.getElementById('announceModal');
             if (announce && !(isOwner && isAdminLoggedIn)) announce.remove();
+            var access = document.getElementById('accessModal');
+            if (access && !(isOwner && isAdminLoggedIn)) access.remove();
             var modal = document.getElementById('usersModal');
             if (modal && !(isOwner && isAdminLoggedIn)) modal.remove();
             var inbox = document.getElementById('feedbackInbox');
@@ -2142,6 +2144,65 @@
                 });
             }).catch(function(error) {
                 modal.querySelector('#usersStatus').textContent = 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')';
+            });
+        }
+
+        // ===== גישות: הודעה לכולם והשבתת האתר =====
+        var siteClosure = null; // { until: 0 = עד שהמנהל פותח, reason }
+        function siteIsClosed() { return !!siteClosure && (siteClosure.until === 0 || siteClosure.until > Date.now()); }
+        function receiveClosure(closure) {
+            siteClosure = closure;
+            // תזכורת למנהל שהאתר עדיין מושבת
+            var button = document.getElementById('accessBtn');
+            button.style.background = siteIsClosed() ? '#b91c1c' : '';
+            button.style.color = siteIsClosed() ? '#fff' : '';
+            button.title = siteIsClosed() ? 'גישות (האתר מושבת)' : 'גישות';
+        }
+        function openAccessModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.closeSite) return;
+            document.getElementById('accessModal')?.remove();
+            var modal = document.createElement('div');
+            modal.id = 'accessModal';
+            modal.dir = 'rtl';
+            modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto';
+            var button = 'display:block;width:100%;padding:13px;border-radius:10px;color:#fff;font-weight:800;font-size:16px;margin-top:10px;';
+            var field = 'box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px;';
+            var closed = siteIsClosed();
+            modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
+                '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
+                '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
+                (closed ?
+                    '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
+                    '<p id="closureWhy" style="color:#fca5a5;white-space:pre-wrap;overflow-wrap:anywhere"></p>' +
+                    '<button type="button" id="siteOpen" style="' + button + 'background:#15803d">✅&emsp;פתיחת האתר מחדש</button></div>' :
+                    '<button type="button" id="accessClose" style="' + button + 'background:#7f1d1d">🔒&emsp;השבתת האתר</button>' +
+                    '<div id="closurePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155">' +
+                    '<textarea id="closureReason" rows="2" maxlength="300" placeholder="סיבה (המשתמשים יראו אותה)" style="' + field + 'width:100%"></textarea>' +
+                    '<div style="display:flex;gap:8px;margin-top:8px"><input id="closureAmount" type="number" min="1" value="1" aria-label="כמה זמן" style="' + field + 'width:40%">' +
+                    '<select id="closureUnit" aria-label="יחידת זמן" style="' + field + 'width:60%"><option value="60000">דקות</option><option value="3600000" selected>שעות</option><option value="86400000">ימים</option></select></div>' +
+                    '<button type="button" id="closureTimed" style="' + button + 'background:#b91c1c">השבתה לזמן הזה</button>' +
+                    '<button type="button" id="closureForever" style="' + button + 'background:#450a0a">השבתה עד שאפתח אותו</button></div>') +
+                '<button type="button" id="accessExit" style="' + button + 'background:#334155">סגירה</button></div>';
+            document.body.appendChild(modal);
+            function on(id, action) { var node = modal.querySelector(id); if (node) node.onclick = action; }
+            function run(promise, done) {
+                promise.then(function() { modal.remove(); showToast(done, 'fas fa-check-circle text-green-400'); })
+                    .catch(function(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); });
+            }
+            function close(until) { run(window.closeSite(until, modal.querySelector('#closureReason').value.trim()), 'האתר הושבת'); }
+            if (closed) {
+                modal.querySelector('#closureStatus').textContent = '🔒 האתר מושבת ' + (siteClosure.until === 0 ? 'עד שתפתח אותו' : 'עד ' + new Date(siteClosure.until).toLocaleString('he-IL'));
+                modal.querySelector('#closureWhy').textContent = siteClosure.reason ? 'סיבה: ' + siteClosure.reason : '';
+            }
+            on('#accessExit', function() { modal.remove(); });
+            on('#accessAnnounce', function() { modal.remove(); openAnnounceModal(); });
+            on('#siteOpen', function() { run(window.openSite(), 'האתר נפתח מחדש'); });
+            on('#accessClose', function() { var panel = modal.querySelector('#closurePanel'); panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; });
+            on('#closureForever', function() { close(0); });
+            on('#closureTimed', function() {
+                var count = Number(modal.querySelector('#closureAmount').value);
+                if (!(count > 0)) { showToast('כתבו מספר גדול מ-0', 'fas fa-pen text-amber-400'); return; }
+                close(Math.round(Date.now() + count * Number(modal.querySelector('#closureUnit').value)));
             });
         }
 
@@ -3618,8 +3679,13 @@
         function checkOwner(number) {
             ownerError = '';
             setDoc(doc(db, 'shared', 'owner'), { checked: Date.now() })
-                .then(() => { if (number === loadNumber) window.setOwner(true); })
-                .catch((error) => { ownerError = error.code || 'error'; });
+                .then(() => { if (number === loadNumber) { window.setOwner(true); ownerKnown = true; applyClosure(); } })
+                .catch((error) => {
+                    if (number !== loadNumber) return;
+                    ownerError = error.code || 'error';
+                    ownerKnown = true;
+                    applyClosure();
+                });
         }
         // פרופיל: שם, אימייל וכניסה אחרונה (בלי סיסמאות). רק המנהל רואה את כולם
         let newAccountName = '';
@@ -3684,7 +3750,7 @@
             if (!activeUser || timeSince === null) return;
             const seconds = Math.round((Date.now() - timeSince) / 1000);
             timeSince = document.hidden ? null : Date.now();
-            if (seconds < 1 || seconds > 150 || document.getElementById('banScreen')) return; // פער גדול = המחשב ישן
+            if (seconds < 1 || seconds > 150 || document.getElementById('banScreen') || document.getElementById('closedScreen')) return; // פער גדול = המחשב ישן
             storedSeconds += seconds;
             setDoc(doc(db, 'profiles', activeUser.uid), { email: activeUser.email, seconds: increment(seconds) }, { merge: true })
                 .catch((error) => console.error(error));
@@ -4249,7 +4315,7 @@
         let presence = {}, stopPresence = null, presenceTimer = null;
         function beat(online) {
             if (!activeUser) return;
-            const here = online !== false && !document.hidden && !document.getElementById('banScreen');
+            const here = online !== false && !document.hidden && !document.getElementById('banScreen') && !document.getElementById('closedScreen');
             publishToDirectory(activeUser, { lastActive: here ? Date.now() : 0 });
         }
         setInterval(() => { if (!document.hidden) beat(); }, 45000);
@@ -4285,6 +4351,64 @@
             }
             return node;
         };
+        // ===== השבתת האתר (shared/closure: כולם קוראים, רק המנהל כותב) =====
+        const closureDoc = doc(db, 'shared', 'closure');
+        window.closeSite = (until, reason) => setDoc(closureDoc, { closed: true, until, reason: reason || '', created: Date.now() });
+        window.openSite = () => setDoc(closureDoc, { closed: false, until: 0, reason: '', created: Date.now() });
+        let stopClosure = null, closureTimer = null, closure = null, ownerKnown = false;
+        function stopClosureWatch() {
+            if (stopClosure) { stopClosure(); stopClosure = null; }
+            clearInterval(closureTimer);
+            closure = null;
+            ownerKnown = false;
+            document.getElementById('closedScreen')?.remove();
+            window.receiveClosure(null);
+        }
+        function applyClosure() {
+            clearInterval(closureTimer);
+            document.getElementById('closedScreen')?.remove();
+            window.receiveClosure(closure);
+            const active = () => !!closure && (closure.until === 0 || closure.until > Date.now());
+            if (!active()) return;
+            // המנהל אף פעם לא נחסם. מחכים עד שיודעים מי נכנס
+            const blocked = ownerKnown && !isOwner;
+            if (blocked) {
+                const screen = el('div', 'position:fixed;inset:0;z-index:2147482000;display:flex;padding:20px;overflow-y:auto;background:#0b0f19;color:#fff');
+                screen.id = 'closedScreen';
+                screen.dir = 'rtl';
+                const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:20px;padding:30px 22px');
+                card.append(el('div', 'font-size:60px', '🔒'), el('h1', 'font-size:28px;font-weight:900;margin:8px 0', 'האתר מושבת כרגע'));
+                if (closure.reason) card.appendChild(el('p', 'font-size:17px;font-weight:700;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere;color:#fca5a5', 'סיבה: ' + closure.reason));
+                card.appendChild(el('p', 'font-size:17px;font-weight:700', closure.until === 0 ? 'האתר יחזור כשהמנהל יפתח אותו' : 'האתר יחזור בתאריך: ' + new Date(closure.until).toLocaleString('he-IL')));
+                const left = el('p', 'color:#fbbf24;font-size:17px;font-weight:800;margin-top:8px');
+                left.id = 'closedLeft';
+                const out = el('button', 'width:100%;margin-top:20px;padding:12px;border-radius:10px;background:#262629;border:1px solid #414146;color:#fff;font-weight:800', 'התנתקות');
+                out.type = 'button';
+                out.id = 'closedSignOut';
+                out.onclick = () => signOut(auth);
+                card.append(left, out);
+                screen.appendChild(card);
+                document.body.appendChild(screen);
+                document.activeElement?.blur();
+            }
+            if (closure.until === 0) return;
+            const tick = () => {
+                if (!active()) { applyClosure(); return; } // הזמן נגמר: האתר נפתח לבד
+                const seconds = Math.ceil((closure.until - Date.now()) / 1000), days = Math.floor(seconds / 86400);
+                const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
+                const target = document.getElementById('closedLeft');
+                if (target) target.textContent = 'נשארו: ' + (days ? days + ' ימים ו-' : '') + clock;
+            };
+            tick();
+            closureTimer = setInterval(tick, 1000);
+        }
+        function watchClosure() {
+            stopClosure = onSnapshot(closureDoc, (snapshot) => {
+                const data = snapshot.exists() ? snapshot.data() : null;
+                closure = data && data.closed ? data : null;
+                applyClosure();
+            }, (error) => console.error(error));
+        }
         // ===== באנים =====
         window.myUid = () => (activeUser ? activeUser.uid : null);
         window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
@@ -4428,6 +4552,7 @@
             window.receiveRemovedTitles(null);
             window.setOwner(false);
             stopBanWatch();
+            stopClosureWatch();
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
@@ -4446,6 +4571,7 @@
             if (!user) { window.showUserData(null, null); renderAvatar(null); return; }
 
             watchBan(user);
+            watchClosure();
             showAccountMessage('טוען את הנתונים שלך...', true);
             const local = window.readLocalData(user.uid);
             let cloud = null, failure = null;
@@ -4488,7 +4614,7 @@
         /* שורה עליונה דקה ומסודרת: כל כפתור בשורה אחת */
         header button, header span { white-space:nowrap; }
         header button { flex-shrink:0; }
-        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #announceBtn, #usersBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
+        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #accessBtn, #usersBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
         #feedbackBtn { display:inline-flex; align-items:center; gap:10px; }
         @media (max-width:1279px) {
             header span.md\:inline, header span.sm\:inline { display:none !important; }
@@ -4577,7 +4703,7 @@
     <script id="autoUpdate">
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     (function () {
-        var VERSION = '9077fa3038c7';
+        var VERSION = '2c94e2b261ae';
         var FROM = 'marvelUpdatedFrom', TRIED = 'marvelUpdateTried';
         function read(key) { try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; } }
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
