@@ -4753,6 +4753,7 @@
                 try { adminNames = readNames(await getDoc(namesDoc)); } catch (error) { console.error(error); }
                 if (activeUser && activeUser.uid === user.uid) showWelcome(adminNames[user.uid] || name || old.name || '', !old.lastSeen && !old.logins);
                 await saveProfile(user, name);
+                if (!before.exists() && activeUser && activeUser.uid === user.uid) setTimeout(() => { if (activeUser && activeUser.uid === user.uid) window.startTour?.(); }, 800);
                 // היסטוריית כניסות נשמרת ב-Firebase. רענון תוך דקה לא נספר שוב
                 const history = old.logins || (old.lastSeen ? [old.lastSeen] : []);
                 const now = Date.now();
@@ -4918,6 +4919,7 @@
             stopBanWatch();
             stopClosureWatch();
             stopSupportWatch();
+            window.endHelp?.();
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
@@ -5069,11 +5071,224 @@
             setLabel(insidePreview || isPhone);
         })();
     </script>
+    <!-- מרכז עזרה (תשובות מוכנות בלבד, לא משנה ולא מוחק כלום) וסיור הסבר לחשבון חדש -->
+    <button id="helpBtn" type="button" title="מרכז עזרה" aria-label="מרכז עזרה">❓ עזרה</button>
+    <style>
+        #helpBtn { position:fixed; right:14px; bottom:14px; z-index:45; padding:11px 16px; border-radius:999px; background:#e62429; color:#fff; font-weight:900; font-size:15px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
+        html.locked #helpBtn { display:none; }
+    </style>
+    <script>
+    (function () {
+        function make(tag, css, text) {
+            var node = document.createElement(tag);
+            if (css) node.style.cssText = css;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+        function button(text, css, action) {
+            var node = make('button', css, text);
+            node.type = 'button';
+            node.onclick = action;
+            return node;
+        }
+
+        // ===== הצ'אט של מרכז העזרה =====
+        var FAQ = [
+            { q: 'איך מסמנים שצפיתי?', k: ['צפיתי', 'נצפה', 'לסמן', 'מסמנים', 'סימון', 'ראיתי', 'וי'], a: 'לוחצים על העיגול שבפינת התמונה של הסרט. לחיצה נוספת מבטלת את הסימון. פס ההתקדמות למעלה מתעדכן לבד.' },
+            { q: 'איך מדרגים סרט?', k: ['דירוג', 'לדרג', 'מדרג', 'ציון', 'דירגתי'], a: 'לוחצים על הסרט, כותבים בתיבת הדירוג מספר בין 1 ל-10 (אפשר גם 8.5) ולוחצים "שמירה". את כל הדירוגים רואים בלשונית "הדירוגים שלי".' },
+            { q: 'איך יוצרים רשימה משלי?', k: ['רשימה', 'רשימות', 'קטגוריה'], a: 'לוחצים "רשימה חדשה" ליד הלשוניות. בתוך הרשימה אפשר להוסיף אליה סרטים, וב"ניהול רשימות" אפשר לשנות שם או למחוק רשימה שלך.' },
+            { q: 'איפה רואים טריילר?', k: ['טריילר', 'קדימון', 'לראות את הסרט', 'לצפות', 'צפייה בסרט'], a: 'לוחצים על הסרט ואז על כפתור הטריילר (אם יש). האתר הוא מעקב צפייה, ואין בו סרטים מלאים.' },
+            { q: 'איפה הסרטים העתידיים?', k: ['עתידי', 'יצא', 'יוצא', 'מתי', 'תאריך'], a: 'בלשונית "סרטים עתידיים". שם רואים תאריך יציאה וספירה לאחור, ולסרט בלי תאריך כתוב שעדיין לא פורסם.' },
+            { q: 'איך מחפשים סרט?', k: ['חיפוש', 'לחפש', 'מחפשים', 'למצוא'], a: 'כותבים את שם הסרט בתיבת החיפוש למעלה.' },
+            { q: 'איך משנים שם או תמונה?', k: ['שם', 'תמונה', 'פרופיל', 'תמונת'], a: 'לוחצים על כפתור הפרופיל למעלה. שם אפשר לשנות שם, לבחור תמונה ולראות כמה זמן היית באתר.' },
+            { q: 'איך מתנתקים?', k: ['התנתק', 'להתנתק', 'יציאה', 'לצאת מהחשבון'], a: 'לוחצים על כפתור הפרופיל, ובתחתית "התנתקות מהחשבון".' },
+            { q: 'שכחתי סיסמה', k: ['סיסמה', 'סיסמא', 'שכחתי', 'איפוס'], a: 'במסך ההתחברות כותבים את האימייל ולוחצים "איפוס סיסמה". יגיע מייל עם קישור (כדאי לבדוק גם בספאם). העינית ליד שדה הסיסמה מציגה את מה שהקלדת.' },
+            { q: 'איך משתמשים בצ׳אט עם חברים?', k: ['צ׳אט', "צ'אט", 'חבר', 'הודעה', 'להתכתב'], a: 'לוחצים על כפתור הצ׳אט, שולחים בקשת חברות, ואחרי אישור אפשר להתכתב. יש תמונות (📷) והקלטות (🎤, עד דקה).' },
+            { q: 'מה זה הווי הכחול?', k: ['כחול', 'אישורי קריאה', 'קראו', 'נקרא'], a: '✓✓ אפור: ההודעה נשלחה. ✓✓ כחול: נקראה. אפשר לכבות אישורי קריאה ב-⚙️ בראש הצ׳אט.' },
+            { q: 'איך מוחקים הודעה או צ׳אט?', k: ['מחיקה', 'למחוק', 'מוחקים', 'ניקוי', 'לנקות'], a: 'על הודעה שלך לוחצים 🗑 ואז "מחיקה אצל כולם". כפתור 🧹 בראש הצ׳אט מנקה את הצ׳אט רק אצלך. רק אתם יכולים למחוק את הדברים שלכם; מרכז העזרה לא מוחק כלום.' },
+            { q: 'איך מדווחים על תקלה?', k: ['באג', 'תקלה', 'לא עובד', 'הצעה', 'בעיה', 'מנהל'], a: 'לוחצים על כפתור "הצעות ובאגים" למעלה (או על הכפתור כאן למטה), כותבים ושולחים. ההודעה מגיעה למנהל.', feedback: true },
+            { q: 'איך עוברים בין תצוגת טלפון למחשב?', k: ['טלפון', 'מחשב', 'תצוגה', 'מסך'], a: 'בכפתור 📱/🖥️ בראש הדף.' }
+        ];
+        var OFF_LIMITS = /אדמין|הרשאות|גישות|להיות מנהל|קוד מנהל|קוד סודי|סיסמה של|סיסמא של|חשבון של|לפרוץ|פריצה|באן|להשבית|admin|hack/i;
+        function answerFor(text) {
+            if (OFF_LIMITS.test(text)) return { a: 'בזה אני לא יכול לעזור. אני עונה רק על שאלות על השימוש באתר. לפנייה למנהל אפשר לשלוח הודעה ב"הצעות ובאגים".', feedback: true };
+            var clean = text.toLowerCase().replace(/[?!.,"]/g, ' '), best = null, score = 0;
+            FAQ.forEach(function (item) {
+                if (item.q === text) { best = item; score = 1000; return; }
+                var points = item.k.reduce(function (sum, word) { return clean.indexOf(word) === -1 ? sum : sum + word.length; }, 0);
+                if (points > score) { best = item; score = points; }
+            });
+            return best || { a: 'לא מצאתי תשובה לזה. אפשר לבחור שאלה מהרשימה, לנסח אחרת, או לשלוח למנהל ב"הצעות ובאגים".', feedback: true };
+        }
+        function closeHelp() { var old = document.getElementById('helpModal'); if (old) old.remove(); }
+        function openHelp() {
+            closeHelp();
+            var modal = make('div', 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;justify-content:center;align-items:center');
+            modal.id = 'helpModal';
+            modal.dir = 'rtl';
+            var card = make('div', 'width:100%;max-width:480px;height:100%;max-height:680px;display:flex;flex-direction:column;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:16px;overflow:hidden;color:#fff');
+            var bar = make('div', 'display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid #334155;flex-shrink:0');
+            var close = button('✕', 'flex-shrink:0;width:38px;height:38px;border-radius:50%;background:#1e293b;color:#fff;font-size:18px', closeHelp);
+            close.id = 'helpClose';
+            var again = button('סיור באתר', 'flex-shrink:0;padding:8px 12px;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:800;font-size:14px', function () { closeHelp(); window.startTour(); });
+            again.id = 'helpTour';
+            bar.append(make('div', 'flex:1;font-size:19px;font-weight:900', '❓ מרכז עזרה'), again, close);
+            var log = make('div', 'flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#0b0f19');
+            log.id = 'helpLog';
+            var chips = make('div', 'display:flex;gap:6px;overflow-x:auto;padding:8px 10px;flex-shrink:0;border-top:1px solid #334155');
+            var form = make('form', 'display:flex;gap:8px;padding:10px;border-top:1px solid #334155;flex-shrink:0');
+            var input = make('input', 'flex:1;min-width:0;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            input.id = 'helpInput';
+            input.placeholder = 'כתבו שאלה על האתר...';
+            input.autocomplete = 'off';
+            input.maxLength = 200;
+            var send = make('button', 'flex-shrink:0;padding:11px 16px;border-radius:10px;background:#e62429;color:#fff;font-weight:800', 'שאלה');
+            send.id = 'helpSend';
+            function say(text, mine) {
+                var bubble = make('div', 'max-width:85%;flex-shrink:0;padding:9px 13px;border-radius:14px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'), text);
+                bubble.className = mine ? 'help-question' : 'help-answer';
+                log.appendChild(bubble);
+                log.scrollTop = log.scrollHeight;
+                return bubble;
+            }
+            function ask(text) {
+                say(text, true);
+                var result = answerFor(text), bubble = say(result.a, false);
+                if (result.feedback && window.openFeedbackModal) {
+                    var open = button('שליחת הודעה למנהל', 'display:block;margin-top:8px;padding:8px 12px;border-radius:8px;background:#e62429;color:#fff;font-weight:800;font-size:14px', function () { closeHelp(); window.openFeedbackModal(); });
+                    open.className = 'help-feedback';
+                    bubble.appendChild(open);
+                }
+                log.scrollTop = log.scrollHeight;
+            }
+            FAQ.forEach(function (item) {
+                chips.appendChild(button(item.q, 'flex-shrink:0;padding:8px 12px;border-radius:999px;background:#1e293b;border:1px solid #475569;color:#fff;font-size:13px;font-weight:700;white-space:nowrap', function () { ask(item.q); }));
+            });
+            form.onsubmit = function (event) {
+                event.preventDefault();
+                var text = input.value.trim();
+                if (!text) return;
+                input.value = '';
+                ask(text);
+            };
+            form.append(input, send);
+            card.append(bar, log, chips, form);
+            modal.appendChild(card);
+            document.body.appendChild(modal);
+            say('שלום! 👋 אני עוזר אוטומטי עם תשובות על האתר. בחרו שאלה למטה או כתבו שאלה משלכם.', false);
+        }
+        document.getElementById('helpBtn').onclick = openHelp;
+
+        // ===== סיור הסבר: כפתור אחרי כפתור =====
+        function one(selector) { return function () { return document.querySelector(selector); }; }
+        var STEPS = [
+            { title: 'ברוכים הבאים! 🎬', text: 'כאן עוקבים אחרי הצפייה בסרטים ובסדרות של מארוול. נעבור יחד על האתר.' },
+            { title: 'התקדמות צפייה', text: 'כאן רואים כמה צפיתם מתוך הרשימה שאתם נמצאים בה.', find: one('#progressBox') },
+            { title: 'רשימות', text: 'כל כפתור פותח רשימה אחרת: הכל, MCU, אקס-מן, ספיידרמן, סדרות, סרטים עתידיים ועוד.', find: one('#categoryTabs') },
+            { title: 'רשימה חדשה', text: 'כאן יוצרים רשימה משלכם.', find: one('#addCategoryBtn') },
+            { title: 'ניהול רשימות', text: 'כאן משנים שם לרשימה או מוחקים רשימה.', find: one('#categorySettingsBtn') },
+            { title: 'סימון נצפה', text: 'לחיצה על העיגול מסמנת שצפיתם. לחיצה על התמונה פותחת את פרטי הסרט והטריילר.', find: one('#moviesGrid [onclick*="toggleWatched"]:not([hidden])') },
+            { title: 'דירוג סרטים ⭐', text: 'בתוך הסרט כותבים ציון בין 1 ל-10 ולוחצים "שמירה".', find: one('#ratingBox'), movie: true },
+            { title: 'הדירוגים שלי', text: 'כל הסרטים שדירגתם, במקום אחד.', find: one('#categoryTabs [onclick*="ratings"]') },
+            { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
+            { title: 'תצוגת טלפון / מחשב', text: 'מחליף את צורת התצוגה של האתר.', find: one('#viewToggle') },
+            { title: 'הפרופיל שלי', text: 'שינוי שם ותמונה, הזמן שהייתם באתר, והתנתקות.', find: one('#accountProfileToggle') },
+            { title: 'צ׳אט', text: 'שולחים בקשת חברות ומתכתבים עם חברים.', find: one('#chatBtn') },
+            { title: 'הצעות ובאגים', text: 'יש רעיון או תקלה? שולחים מכאן למנהל.', find: one('#feedbackBtn') },
+            { title: 'מרכז עזרה', text: 'שאלה על האתר? לוחצים כאן. אפשר גם להפעיל מכאן את הסיור שוב.', find: one('#helpBtn') }
+        ];
+        var tour = null, at = 0, openedMovie = false;
+        function closeMovie() { if (openedMovie && window.closeModal) window.closeModal(); openedMovie = false; }
+        function endTour() {
+            if (!tour) return;
+            tour.remove();
+            tour = null;
+            closeMovie();
+            window.removeEventListener('resize', place);
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+        function target() {
+            var find = STEPS[at].find, node = find && find();
+            return node && node.getBoundingClientRect().width ? node : null;
+        }
+        function place() {
+            if (!tour) return;
+            var node = target(), hole = tour.querySelector('#tourHole'), card = tour.querySelector('#tourCard');
+            var height = window.innerHeight, width = document.documentElement.clientWidth;
+            if (!node) {
+                hole.style.cssText = 'position:fixed;left:50%;top:50%;width:0;height:0;box-shadow:0 0 0 200vmax rgba(0,0,0,.78)';
+                card.style.top = Math.max(10, (height - card.offsetHeight) / 2) + 'px';
+                card.style.left = (width - card.offsetWidth) / 2 + 'px';
+                return;
+            }
+            node.scrollIntoView({ block: 'center', behavior: 'instant' });
+            var r = node.getBoundingClientRect();
+            hole.style.cssText = 'position:fixed;left:' + (r.left - 6) + 'px;top:' + (r.top - 6) + 'px;width:' + (r.width + 12) + 'px;height:' + (r.height + 12) + 'px;border-radius:14px;border:3px solid #e62429;box-shadow:0 0 0 200vmax rgba(0,0,0,.72)';
+            var top = r.bottom + 16;
+            if (top + card.offsetHeight > height - 8) top = r.top - card.offsetHeight - 16;
+            if (top < 8) top = height - card.offsetHeight - 8;
+            card.style.top = top + 'px';
+            card.style.left = Math.max(8, Math.min(width - card.offsetWidth - 8, r.left + r.width / 2 - card.offsetWidth / 2)) + 'px';
+        }
+        function show(index) {
+            at = index;
+            var step = STEPS[at];
+            closeMovie();
+            if (step.movie) {
+                var first = document.querySelector('#moviesGrid [onclick*="toggleWatched"]:not([hidden])');
+                var id = first && Number((first.getAttribute('onclick').match(/\d+/) || [])[0]);
+                if (id && window.openModal) { window.openModal(id); openedMovie = true; }
+            }
+            tour.querySelector('#tourCount').textContent = (at + 1) + ' מתוך ' + STEPS.length;
+            tour.querySelector('#tourTitle').textContent = step.title;
+            tour.querySelector('#tourText').textContent = step.text;
+            tour.querySelector('#tourNext').textContent = at === STEPS.length - 1 ? 'סיום ✓' : 'הבא ‹';
+            tour.querySelectorAll('.tour-dot').forEach(function (dot, i) { dot.style.background = i === at ? '#e62429' : '#64748b'; });
+            place();
+            setTimeout(place, 150);
+            setTimeout(place, 500);
+        }
+        window.startTour = function () {
+            endTour();
+            closeHelp();
+            if (window.resetToHome) window.resetToHome();
+            tour = make('div', 'position:fixed;inset:0;z-index:1000015;overflow:hidden');
+            tour.id = 'siteTour';
+            tour.dir = 'rtl';
+            var hole = make('div', '');
+            hole.id = 'tourHole';
+            var card = make('div', 'position:fixed;box-sizing:border-box;width:min(360px,calc(100vw - 16px));padding:16px 18px;border-radius:16px;background:#1f2331;border:1px solid #475569;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.6)');
+            card.id = 'tourCard';
+            var count = make('div', 'color:#f87171;font-weight:800;font-size:13px');
+            count.id = 'tourCount';
+            var title = make('div', 'font-size:20px;font-weight:900;margin:4px 0 6px');
+            title.id = 'tourTitle';
+            var text = make('div', 'color:#cbd5e1;font-size:15px;font-weight:700;line-height:1.5');
+            text.id = 'tourText';
+            var row = make('div', 'display:flex;align-items:center;gap:10px;margin-top:14px');
+            var dots = make('div', 'flex:1;display:flex;flex-wrap:wrap;gap:4px');
+            STEPS.forEach(function () { var dot = make('span', 'width:6px;height:6px;border-radius:50%'); dot.className = 'tour-dot'; dots.appendChild(dot); });
+            var skip = button('דילוג', 'flex-shrink:0;color:#94a3b8;font-weight:800;padding:10px', endTour);
+            skip.id = 'tourSkip';
+            var next = button('', 'flex-shrink:0;padding:10px 20px;border-radius:10px;background:#e62429;color:#fff;font-weight:900', function () {
+                if (at === STEPS.length - 1) endTour(); else show(at + 1);
+            });
+            next.id = 'tourNext';
+            row.append(dots, skip, next);
+            card.append(count, title, text, row);
+            tour.append(hole, card);
+            document.body.appendChild(tour);
+            window.addEventListener('resize', place);
+            show(0);
+        };
+        window.endHelp = function () { endTour(); closeHelp(); };
+    })();
+    </script>
     <script id="autoUpdate">
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'c93cb6d49934';
+        var VERSION = '94202bc05288';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
