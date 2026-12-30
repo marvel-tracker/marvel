@@ -2242,6 +2242,8 @@
             modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
                 '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
                 '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
+                '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
+                '<div id="scarePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155"></div>' +
                 (closed ?
                     '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
                     '<p id="closureWhy" style="color:#fca5a5;white-space:pre-wrap;overflow-wrap:anywhere"></p>' +
@@ -2266,6 +2268,12 @@
                 modal.querySelector('#closureWhy').textContent = siteClosure.reason ? 'סיבה: ' + siteClosure.reason : '';
             }
             on('#accessExit', function() { modal.remove(); });
+            on('#accessScare', function() {
+                var panel = modal.querySelector('#scarePanel');
+                if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
+                panel.style.display = 'block';
+                listScareTargets(panel);
+            });
             on('#accessAnnounce', function() { modal.remove(); openAnnounceModal(); });
             on('#siteOpen', function() { run(window.openSite(), 'האתר נפתח מחדש'); });
             on('#accessClose', function() { var panel = modal.querySelector('#closurePanel'); panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; });
@@ -2275,6 +2283,43 @@
                 if (!(count > 0)) { showToast('כתבו מספר גדול מ-0', 'fas fa-pen text-amber-400'); return; }
                 close(Math.round(Date.now() + count * Number(modal.querySelector('#closureUnit').value)));
             });
+        }
+
+        // רק מי שמחובר עכשיו מופיע כאן
+        function listScareTargets(panel) {
+            function line(text) { var node = document.createElement('p'); node.style.cssText = 'color:#94a3b8;font-weight:700;text-align:center'; node.textContent = text; return node; }
+            panel.replaceChildren(line('טוען...'));
+            window.onlineUsers().then(function(users) {
+                panel.replaceChildren();
+                if (!users.length) panel.appendChild(line('אף אחד לא מחובר כרגע'));
+                users.forEach(function(user) {
+                    var row = document.createElement('div');
+                    row.className = 'scare-row';
+                    row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px';
+                    var name = document.createElement('div');
+                    name.style.cssText = 'flex:1;min-width:0;font-weight:800;overflow-wrap:anywhere';
+                    name.textContent = user.name || 'ללא שם';
+                    var send = document.createElement('button');
+                    send.type = 'button';
+                    send.textContent = '👻 הקפצה';
+                    send.style.cssText = 'flex-shrink:0;padding:9px 14px;border-radius:10px;background:#6d28d9;color:#fff;font-weight:800';
+                    send.onclick = function() {
+                        send.disabled = true;
+                        window.sendScare(user.uid)
+                            .then(function() { showToast('ההקפצה נשלחה', 'fas fa-check-circle text-green-400'); })
+                            .catch(function(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); })
+                            .then(function() { setTimeout(function() { send.disabled = false; }, 3000); });
+                    };
+                    row.append(name, send);
+                    panel.appendChild(row);
+                });
+                var again = document.createElement('button');
+                again.type = 'button';
+                again.textContent = '🔄 רענון';
+                again.style.cssText = 'display:block;margin:4px auto 0;color:#94a3b8;font-weight:800';
+                again.onclick = function() { listScareTargets(panel); };
+                panel.appendChild(again);
+            }).catch(function(error) { panel.replaceChildren(line('לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')')); });
         }
 
         function openAnnounceModal() {
@@ -3933,6 +3978,44 @@
                 if (!first && data.text && Math.abs(Date.now() - data.created) < 120000) showAnnouncement(data.text);
             }, (error) => console.error(error));
         }
+        // ===== הקפצה: המנהל שולח תמונה מפחידה למשתמש מחובר (shared/scare: כולם קוראים, רק המנהל כותב) =====
+        let stopScare = null, lastScare = null;
+        window.onlineUsers = async () => (await getDocs(collection(db, 'directory'))).docs
+            .map((d) => withName({ ...d.data(), uid: d.id }, d.id))
+            .filter((p) => p.uid !== activeUser?.uid && Date.now() - (p.lastActive || 0) < 150000);
+        window.sendScare = (to) => setDoc(doc(db, 'shared', 'scare'), { to, created: Date.now() });
+        const scareFace = '<svg viewBox="0 0 200 260" style="width:100%;height:100%" role="img" aria-label="פרצוף מפחיד">' +
+            '<path d="M100 8C42 8 18 55 22 112c3 45 14 62 22 92 8 28 30 48 56 48s48-20 56-48c8-30 19-47 22-92C182 55 158 8 100 8z" fill="#cfd3c8"/>' +
+            '<path d="M38 82q28-26 52 6q-6 40-30 36q-26-6-22-42zM162 82q-28-26-52 6q6 40 30 36q26-6 22-42z" fill="#050505"/>' +
+            '<circle cx="66" cy="98" r="6" fill="#ff1f1f"/><circle cx="134" cy="98" r="6" fill="#ff1f1f"/>' +
+            '<path d="M93 130l7-16 7 16-7 6z" fill="#2a2a2a"/>' +
+            '<path d="M52 160q48 20 96 0q-6 76-48 80q-42-4-48-80z" fill="#1a0000"/>' +
+            '<path d="M55 162l9 24 8-19 9 27 9-23 10 29 10-29 9 23 9-27 8 19 9-24q-45 17-90 0zM72 228l8-20 8 24 12-27 12 27 8-24 8 20q-28 22-56 0z" fill="#ece8d5"/>' +
+            '<path d="M70 20l8 34-10 20M140 30l-12 28 8 16M30 140l20 10-6 22M172 136l-22 16 8 18" stroke="#4a4f45" stroke-width="2" fill="none"/></svg>';
+        function showScare() {
+            document.getElementById('jumpScare')?.remove();
+            const screen = el('div', 'position:fixed;inset:0;z-index:2147483640;background:#000;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box');
+            screen.id = 'jumpScare';
+            screen.innerHTML = scareFace;
+            document.body.appendChild(screen);
+            screen.firstChild.animate?.([{ transform: 'scale(.25)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+            setTimeout(() => screen.remove(), 3000);
+        }
+        function watchScare(user) {
+            if (stopScare) { stopScare(); stopScare = null; }
+            lastScare = null;
+            document.getElementById('jumpScare')?.remove();
+            if (!user) return;
+            stopScare = onSnapshot(doc(db, 'shared', 'scare'), (snapshot) => {
+                const data = snapshot.exists() ? snapshot.data() : {};
+                const first = lastScare === null;
+                if (first && snapshot.metadata?.fromCache) return;
+                if (data.created === lastScare) return;
+                lastScare = data.created || 0;
+                // רק מה שנשלח אליי עכשיו, כשאני בתוך האתר
+                if (!first && data.to === user.uid && !document.hidden && Math.abs(Date.now() - data.created) < 120000) showScare();
+            }, (error) => console.error(error));
+        }
         // ===== צ'אט פרטי =====
         // directory: שם ותמונה בלבד, גלוי לכל המשתמשים. chats: רק שני המשתתפים יכולים לקרוא
         let friendships = {}, stopFriends = null, profileUid = null, chatSearchText = '', stopChats = null, stopMessages = null, myChats = {}, openPeer = null, people = [];
@@ -4956,6 +5039,7 @@
             const number = ++loadNumber;
             activeUser = user;
             watchAnnouncement(user);
+            watchScare(user);
             watchChats(user);
             stopPresenceWatch();
             storedSeconds = 0;
@@ -5465,7 +5549,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '3ee094abe6d3';
+        var VERSION = 'adfebe6445d0';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
