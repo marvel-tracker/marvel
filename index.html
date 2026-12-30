@@ -91,9 +91,11 @@
         /* חלון גבוה מהמסך מתחיל מלמעלה ואפשר לגלול בו עד הסוף */
         div[id$="Modal"].fixed { align-items:flex-start !important; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
         div[id$="Modal"].fixed > * { margin-top:auto !important; margin-bottom:auto !important; flex-shrink:0; }
-        /* בלי פס גלילה בצד בחלון ההצעות והבאגים, בעזרה ובצ'אט. הגלילה עצמה ממשיכה לעבוד */
-        #feedbackModal, #feedbackModal *, #helpModal, #helpModal *, #chatModal, #chatModal * { scrollbar-width:none !important; -ms-overflow-style:none; overscroll-behavior:contain; }
-        #feedbackModal ::-webkit-scrollbar, #helpModal ::-webkit-scrollbar, #chatModal ::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
+        /* בטלפון וברזולוציה של טלפון: בלי פס גלילה בצד בחלון ההצעות והבאגים, בעזרה ובצ'אט. הגלילה עצמה ממשיכה לעבוד */
+        @media (max-width:640px), (pointer:coarse) and (max-height:500px) {
+            #feedbackModal, #feedbackModal *, #helpModal, #helpModal *, #chatModal, #chatModal * { scrollbar-width:none !important; -ms-overflow-style:none; overscroll-behavior:contain; }
+            #feedbackModal ::-webkit-scrollbar, #helpModal ::-webkit-scrollbar, #chatModal ::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between custom-scrollbar">
@@ -5410,7 +5412,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'd792851dcaed';
+        var VERSION = '2b1a7e18a610';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
