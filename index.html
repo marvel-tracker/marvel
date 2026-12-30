@@ -4865,50 +4865,56 @@
     </script>
     <script id="autoUpdate">
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
+    // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'a2f88e9d7bef';
-        var SEEN = 'marvelSeenVersion', TRIED = 'marvelUpdateTried';
-        function read(key) { try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; } }
+        var VERSION = '3f5268cb742d';
+        var TRIED = 'marvelUpdateTried';
+        var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
         function busy() {
             var field = document.activeElement;
-            if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && field.value) return true;
+            if (field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && field.value && field.offsetParent !== null) return true;
             var editor = document.getElementById('addMovieModal');
             var chat = document.getElementById('chatInput');
             return (editor && !editor.classList.contains('hidden')) || !!(chat && chat.value) || !!window.chatRecording;
         }
-        function check() {
-            if (document.hidden) return;
-            fetch('version.txt?check=' + Date.now(), { cache: 'no-store' }).then(function (response) {
-                return response.ok ? response.text() : '';
-            }).then(function (text) {
-                var latest = text.trim();
-                // כל גרסה חדשה גורמת לרענון אחד לכל היותר
-                if (!/^[0-9a-f]{12}$/.test(latest) || latest === VERSION || latest === read(TRIED) || busy()) return;
-                try { sessionStorage.setItem(TRIED, latest); } catch (e) { return; }
-                location.replace(location.pathname + '?u=' + latest);
-            }).catch(function () {});
+        function load(url) {
+            return fetch(url, { cache: 'no-store' }).then(function (response) { return response.ok ? response.text() : ''; });
         }
-        // ההודעה מוצגת פעם אחת לכל גרסה חדשה: ברענון אוטומטי, ברענון ידני או בכניסה הבאה
+        function check() {
+            if (document.hidden || checking || busy()) return;
+            checking = true;
+            load('version.txt?check=' + Date.now()).then(function (text) {
+                var latest = text.trim();
+                if (!/^[0-9a-f]{12}$/.test(latest) || latest === VERSION) return;
+                var url = location.pathname + '?u=' + latest;
+                // מרעננים רק אחרי שהדף החדש באמת כבר זמין, כדי שלא ייטען הדף הישן
+                return load(url).then(function (page) {
+                    if (page.indexOf("var VERSION = '" + latest + "'") === -1 || busy()) return;
+                    try { sessionStorage.setItem(TRIED, latest); } catch (e) { return; }
+                    location.replace(url);
+                });
+            }).catch(function () {}).then(function () { checking = false; });
+        }
         var updated = false;
         try {
-            var seen = localStorage.getItem(SEEN);
-            // מי שכבר ביקר באתר לפני ששמרנו גרסה (יש לו נתונים שמורים) יקבל את ההודעה גם עכשיו
-            updated = seen ? seen !== VERSION : localStorage.length > 0;
-            localStorage.setItem(SEEN, VERSION);
+            updated = sessionStorage.getItem(TRIED) === VERSION;
+            if (updated) sessionStorage.removeItem(TRIED);
+            localStorage.removeItem('marvelSeenVersion');
         } catch (e) {}
         if (updated) {
             var banner = document.createElement('div');
             banner.id = 'updatedBanner';
             banner.dir = 'rtl';
             banner.textContent = '✅ האתר עודכן';
-            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1000010;background:#15803d;color:#fff;font-weight:900;font-size:18px;padding:12px 22px;border-radius:14px;white-space:nowrap';
+            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483600;background:#15803d;color:#fff;font-weight:900;font-size:18px;padding:12px 22px;border-radius:14px;white-space:nowrap';
             document.body.appendChild(banner);
-            setTimeout(function () { banner.remove(); }, 5000);
+            setTimeout(function () { banner.remove(); }, 6000);
         }
         check();
-        setInterval(check, 60000);
+        setInterval(check, 20000);
         document.addEventListener('visibilitychange', check);
+        window.addEventListener('pageshow', check);
     })();
     </script>
 </body>
