@@ -1396,8 +1396,12 @@
         var QUIZ_LENGTH = 7;
         window.quizState = function() {
             if (!currentUid) return null;
+            if (quizReset > (chatSettings.quizResetDone || 0)) {
+                chatSettings = Object.assign({}, chatSettings, { quiz: {}, quizResetDone: quizReset });
+                writeStored('settings', chatSettings);
+            }
             var quiz = chatSettings.quiz || {};
-            return { day: quiz.day || '', picks: quiz.picks || [], won: quiz.won || '', at: quiz.at || 0 };
+            return { day: quiz.day || '', picks: quiz.picks || [], won: quiz.won || '', at: quiz.at || 0, shift: Math.floor((chatSettings.quizResetDone || 0) / 1000) % 97 };
         };
         window.saveQuiz = function(day, picks, win) {
             var before = window.quizState(), changes = { quiz: { day: day, picks: picks, won: before.won, at: 0 } };
@@ -1410,6 +1414,14 @@
         window.newQuiz = function() { return Math.max(0, (chatSettings.quizCoins || 0) - (chatSettings.quizSeen || 0)); };
         window.markQuizSeen = function() {
             chatSettings = Object.assign({}, chatSettings, { quizSeen: chatSettings.quizCoins || 0 });
+            writeStored('settings', chatSettings);
+        };
+        // הודעה אישית מהמנהל ואיפוס חידון (null = אין)
+        var myNote = null, quizReset = 0;
+        window.setAdminExtras = function(note, reset) { myNote = note || null; quizReset = reset || 0; };
+        window.newNote = function() { return myNote && myNote.at > (chatSettings.noteSeen || 0) ? myNote : null; };
+        window.markNoteSeen = function(at) {
+            chatSettings = Object.assign({}, chatSettings, { noteSeen: at });
             writeStored('settings', chatSettings);
         };
         window.newWelcome = function() { return !!chatSettings.welcomeCoin && !chatSettings.welcomeSeen; };
@@ -2781,6 +2793,10 @@
                 '<div id="scarePanel" style="display:none;padding:14px;border-radius:0 0 10px 10px;background:#111827;border:2px solid #6d28d9;border-top:0"></div>' +
                 '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">מטבעות</button>' +
                 '<button type="button" id="accessGift" style="' + button + 'background:#be185d">🎁 מתנה מהחנות</button>' +
+                '<button type="button" id="accessAllCoins" style="' + button + 'background:#15803d">🎉&emsp;מטבעות לכולם</button>' +
+                '<button type="button" id="accessNote" style="' + button + 'background:#0369a1">✉️&emsp;הודעה למשתמש אחד</button>' +
+                '<button type="button" id="accessQuizReset" style="' + button + 'background:#4338ca">🔄&emsp;איפוס חידון</button>' +
+                '<button type="button" id="accessStats" style="' + button + 'background:#0f766e">📊&emsp;לוח נתונים</button>' +
                 (closed ?
                     '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
                     '<p id="closureWhy" style="color:#fca5a5;white-space:pre-wrap;overflow-wrap:anywhere"></p>' +
@@ -2808,6 +2824,10 @@
             modal.querySelector('#accessCoins').prepend(window.coinIcon(24), '\u2003');
             on('#accessCoins', function() { modal.remove(); openCoinsModal(); });
             on('#accessGift', function() { modal.remove(); openGiftModal(); });
+            on('#accessAllCoins', function() { modal.remove(); openAllCoinsModal(); });
+            on('#accessNote', function() { modal.remove(); openNoteModal(); });
+            on('#accessQuizReset', function() { modal.remove(); openQuizResetModal(); });
+            on('#accessStats', function() { modal.remove(); openStatsModal(); });
             on('#accessScare', function() {
                 var panel = modal.querySelector('#scarePanel');
                 var opener = modal.querySelector('#accessScare');
@@ -2979,6 +2999,131 @@
                 window.userItems(user.uid).then(paint).catch(function(error) { body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
             }
             users();
+        }
+
+        // ===== כלי מנהל נוספים: נתונים, מטבעות לכולם, הודעה למשתמש, איפוס חידון =====
+        function adminWindow(title) {
+            document.getElementById('toolModal')?.remove();
+            function make(tag, css, text) { var node = document.createElement(tag); if (css) node.style.cssText = css; if (text !== undefined) node.textContent = text; return node; }
+            var modal = make('div', 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto');
+            modal.id = 'toolModal';
+            modal.dir = 'rtl';
+            var card = make('div', 'margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff');
+            var top = make('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px');
+            var close = make('button', 'flex-shrink:0;width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff', '✕');
+            close.type = 'button';
+            close.id = 'toolClose';
+            close.onclick = function() { modal.remove(); };
+            top.append(make('h2', 'font-size:20px;font-weight:800', title), close);
+            var body = make('div');
+            card.append(top, body);
+            modal.appendChild(card);
+            document.body.appendChild(modal);
+            function button(text, color, action) {
+                var node = make('button', 'width:100%;padding:12px;border-radius:10px;color:#fff;font-weight:800;margin-top:8px;overflow-wrap:anywhere;background:' + color, text);
+                node.type = 'button';
+                node.onclick = action;
+                return node;
+            }
+            function fail(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+            function users(pick) {
+                body.replaceChildren(make('p', 'color:#94a3b8', 'טוען...'));
+                window.loadUsers().then(function(list) {
+                    body.replaceChildren();
+                    list.forEach(function(user) {
+                        var row = button(user.name || user.email || 'ללא שם', '#1e293b', function() { pick(user, row); });
+                        row.className = 'tool-user';
+                        body.appendChild(row);
+                    });
+                }).catch(function(error) { body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+            }
+            return { modal: modal, body: body, make: make, button: button, fail: fail, users: users };
+        }
+        function openStatsModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.loadUsers) return;
+            var panel = adminWindow('📊 לוח נתונים'), make = panel.make;
+            panel.body.appendChild(make('p', 'color:#94a3b8', 'טוען...'));
+            window.loadUsers().then(function(users) {
+                var midnight = new Date().setHours(0, 0, 0, 0);
+                var today = users.filter(function(u) { return (u.logins || []).some(function(t) { return t >= midnight; }); });
+                var online = make('b', '', '…');
+                function line(label, value, id) {
+                    var row = make('div', 'display:flex;justify-content:space-between;background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:12px;margin-bottom:8px;font-weight:800');
+                    var number = typeof value === 'object' ? value : make('b', '', String(value));
+                    number.id = id;
+                    number.style.cssText = 'color:#fbbf24;font-size:20px';
+                    row.append(make('span', '', label), number);
+                    return row;
+                }
+                panel.body.replaceChildren(line('👥 משתמשים רשומים', users.length, 'statUsers'), line('📅 נכנסו היום', today.length, 'statToday'), line('🟢 מחוברים עכשיו (חוץ ממך)', online, 'statOnline'),
+                    make('h3', 'font-weight:900;color:#fbbf24;margin:14px 0 8px', '⏱ הכי הרבה זמן באתר'));
+                users.slice().sort(function(a, b) { return (b.seconds || 0) - (a.seconds || 0); }).slice(0, 5).forEach(function(u, i) {
+                    var row = make('div', 'display:flex;justify-content:space-between;gap:8px;padding:8px 4px;border-bottom:1px solid #1e293b;font-weight:700');
+                    row.className = 'stat-top';
+                    row.append(make('span', 'min-width:0;overflow-wrap:anywhere', (i + 1) + '. ' + (u.name || u.email || 'ללא שם')), make('span', 'flex-shrink:0;color:#94a3b8', window.durationLabel(u.seconds)));
+                    panel.body.appendChild(row);
+                });
+                var stop = window.watchOnline(function(list) {
+                    if (!panel.modal.isConnected) { stop(); return; }
+                    online.textContent = list.length;
+                }, panel.fail);
+            }).catch(function(error) { panel.body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+        }
+        function openAllCoinsModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.changeCoins) return;
+            var panel = adminWindow('🎉 מטבעות לכולם');
+            var input = panel.make('input', 'width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            input.type = 'number';
+            input.min = 1;
+            input.max = 100;
+            input.value = 1;
+            input.id = 'allAmount';
+            var send = panel.button('שליחה לכולם', '#15803d', function() {
+                var amount = Math.floor(Number(input.value));
+                if (!(amount > 0 && amount <= 100)) { showToast('כתבו מספר בין 1 ל-100', 'fas fa-pen text-amber-400'); return; }
+                if (send.dataset.sure !== String(amount)) { send.dataset.sure = String(amount); send.textContent = 'לתת ' + amount + ' לכל אחד? לחצו שוב'; send.style.background = '#e62429'; return; }
+                send.disabled = true;
+                send.textContent = 'שולח...';
+                window.loadUsers().then(function(users) {
+                    var sent = 0;
+                    return users.reduce(function(chain, user) {
+                        return chain.then(function() { return window.changeCoins(user.uid, amount).then(function() { sent++; }, function(error) { console.error(error); }); });
+                    }, Promise.resolve()).then(function() {
+                        panel.body.replaceChildren(panel.make('p', 'font-size:18px;font-weight:900;text-align:center', '✅ נשלח ל-' + sent + ' מתוך ' + users.length + ' משתמשים'));
+                    });
+                }).catch(function(error) { send.disabled = false; send.textContent = 'שליחה לכולם'; panel.fail(error); });
+            });
+            send.id = 'allSend';
+            panel.body.append(panel.make('p', 'color:#cbd5e1;font-weight:700;margin-bottom:8px', 'כמה מטבעות לכל אחד?'), input, send);
+        }
+        function openNoteModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.sendNote) return;
+            var panel = adminWindow('✉️ הודעה למשתמש אחד');
+            panel.users(function(user) {
+                var text = panel.make('textarea', 'width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;font-size:16px');
+                text.rows = 4;
+                text.maxLength = 300;
+                text.placeholder = 'כתבו את ההודעה...';
+                text.id = 'noteText';
+                var send = panel.button('שליחה', '#1d4ed8', function() {
+                    var value = text.value.trim();
+                    if (!value) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
+                    send.disabled = true;
+                    window.sendNote(user.uid, value).then(function() { panel.modal.remove(); showToast('ההודעה נשלחה', 'fas fa-check-circle text-green-400'); })
+                        .catch(function(error) { send.disabled = false; panel.fail(error); });
+                });
+                send.id = 'noteSend';
+                panel.body.replaceChildren(panel.make('p', 'font-weight:900;margin-bottom:8px;overflow-wrap:anywhere', 'אל: ' + (user.name || user.email || 'ללא שם')), text, send);
+            });
+        }
+        function openQuizResetModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.resetQuiz) return;
+            var panel = adminWindow('🔄 איפוס חידון');
+            panel.users(function(user, row) {
+                row.disabled = true;
+                window.resetQuiz(user.uid).then(function() { row.textContent = '✅ ' + row.textContent + ' · אופס'; showToast('החידון אופס', 'fas fa-check-circle text-green-400'); })
+                    .catch(function(error) { row.disabled = false; panel.fail(error); });
+            });
         }
 
         function openAnnounceModal() {
@@ -4584,6 +4729,8 @@
             await setDoc(doc(db, 'support', uid), { gifts: list }, { merge: true });
             return { bought: now.bought, gifts: list };
         };
+        window.sendNote = (uid, text) => setDoc(doc(db, 'support', uid), { note: { text, at: Date.now() } }, { merge: true });
+        window.resetQuiz = (uid) => setDoc(doc(db, 'support', uid), { quizReset: Date.now() }, { merge: true });
         window.loadUsers = async () => {
             adminNames = readNames(await getDoc(namesDoc));
             return (await getDocs(collection(db, 'profiles'))).docs.map((d) => withName({ ...d.data(), uid: d.id }, d.id));
@@ -4916,6 +5063,8 @@
         function showCoinPopup() {
             if (!activeUser || !cloudReady || supportBlocked || readSupport()) return;
             if (document.querySelector('#coinPopup, #banScreen, #closedScreen')) return;
+            const note = window.newNote();
+            if (note) { showNote(note); return; }
             const itemKey = window.nextItemGift();
             if (itemKey) { showItemGift(itemKey); return; }
             // מתנה שהורדה לפני שנראתה לא מוצגת
@@ -4959,6 +5108,29 @@
             screen.appendChild(card);
             document.body.appendChild(screen);
             openEnvelope(screen, card, coin, totalLine, total - count, total);
+        }
+        function showNote(note) {
+            if (document.getElementById('siteTour')) { setTimeout(showCoinPopup, 2000); return; }
+            const me = activeUser.uid;
+            const screen = el('div', 'position:fixed;inset:0;z-index:1000014;background:rgba(0,0,0,.92);display:flex;padding:20px;overflow-y:auto');
+            screen.id = 'coinPopup';
+            screen.dir = 'rtl';
+            screen.setAttribute('role', 'dialog');
+            const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:2px solid #38bdf8;border-radius:22px;padding:28px 22px;color:#fff');
+            const ok = el('button', 'width:100%;margin-top:22px;padding:14px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:18px', 'הבנתי');
+            ok.type = 'button';
+            ok.id = 'coinOk';
+            ok.onclick = () => {
+                if (activeUser?.uid === me) window.markNoteSeen(note.at);
+                screen.remove();
+                showCoinPopup();
+            };
+            card.append(el('div', 'font-size:54px', '✉️'),
+                el('h1', 'font-size:26px;font-weight:900;margin:8px 0 12px', 'הודעה מהמנהל'),
+                el('p', 'font-size:18px;font-weight:700;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere', String(note.text || '')),
+                ok);
+            screen.appendChild(card);
+            document.body.appendChild(screen);
         }
         function showItemGift(key) {
             // באמצע הסיור מחכים שיסתיים
@@ -5593,6 +5765,7 @@
             friendsLoaded = false;
             window.setCoinGrant(null);
             window.setGifts(null);
+            window.setAdminExtras(null, 0);
             document.getElementById('coinPopup')?.remove();
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
@@ -5958,6 +6131,7 @@
                 apply();
                 window.setCoinGrant(snapshot.exists() ? snapshot.data().coins : null);
                 window.setGifts((snapshot.exists() && snapshot.data().gifts) || []);
+                window.setAdminExtras(snapshot.exists() && snapshot.data().note, snapshot.exists() && snapshot.data().quizReset);
                 if (document.getElementById('chatModal')) renderPeople();
                 showCoinPopup();
             }, (error) => console.error(error));
@@ -6463,7 +6637,7 @@
             var waiting = done && Date.now() < state.at + DAY;
             // חידון שלא הסתיים ממשיכים. חדש נפתח רק כשנגמר הטיימר
             var keep = waiting || (!done && state.picks.length > 0 && /#7$/.test(state.day));
-            var day = keep ? state.day : fresh, number = Math.round(Date.parse(day.slice(0, 10)) / 86400000);
+            var day = keep ? state.day : fresh, number = Math.round(Date.parse(day.slice(0, 10)) / 86400000) + state.shift;
             var picks = keep ? state.picks.slice() : [];
             var questions = Array.from({ length: QUIZ_SIZE }, function (unused, i) {
                 var index = (number * QUIZ_SIZE + i) % QUIZ.length, parts = QUIZ[index].split('|');
@@ -6890,7 +7064,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '4e91b828d7db';
+        var VERSION = 'e49ff9fcc8d9';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
