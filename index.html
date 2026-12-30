@@ -5407,7 +5407,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '757b94ef8b38';
+        var VERSION = '16bd7218af55';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
@@ -5446,10 +5446,11 @@
             var banner = document.createElement('div');
             banner.id = 'updatedBanner';
             banner.dir = 'rtl';
-            banner.textContent = '✅ האתר עודכן';
-            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483600;background:#15803d;color:#fff;font-weight:900;font-size:18px;padding:12px 22px;border-radius:14px;white-space:nowrap';
+            banner.textContent = '✅ האתר עודכן   ✕';
+            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483600;background:#15803d;color:#fff;font-weight:900;font-size:18px;padding:12px 22px;border-radius:14px;white-space:pre;cursor:pointer';
+            // נשארת על המסך עד שלוחצים עליה, כדי שלא יפספסו אותה
+            banner.onclick = function () { banner.remove(); };
             document.body.appendChild(banner);
-            setTimeout(function () { banner.remove(); }, 6000);
         }
         check();
         setInterval(check, 20000);
