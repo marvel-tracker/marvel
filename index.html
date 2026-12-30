@@ -885,7 +885,13 @@
 
         window.readReceiptsOn = function() { return chatSettings.receipts !== false; };
         window.setReadReceipts = function(on) {
-            chatSettings = { receipts: !!on };
+            chatSettings = Object.assign({}, chatSettings, { receipts: !!on });
+            writeStored('settings', chatSettings);
+        };
+
+        window.tourSeen = function() { return !!chatSettings.tourSeen; };
+        window.markTourSeen = function() {
+            chatSettings = Object.assign({}, chatSettings, { tourSeen: true });
             writeStored('settings', chatSettings);
         };
 
@@ -4753,7 +4759,6 @@
                 try { adminNames = readNames(await getDoc(namesDoc)); } catch (error) { console.error(error); }
                 if (activeUser && activeUser.uid === user.uid) showWelcome(adminNames[user.uid] || name || old.name || '', !old.lastSeen && !old.logins);
                 await saveProfile(user, name);
-                if (!before.exists() && activeUser && activeUser.uid === user.uid) setTimeout(() => { if (activeUser && activeUser.uid === user.uid) window.startTour?.(); }, 800);
                 // היסטוריית כניסות נשמרת ב-Firebase. רענון תוך דקה לא נספר שוב
                 const history = old.logins || (old.lastSeen ? [old.lastSeen] : []);
                 const now = Date.now();
@@ -4974,6 +4979,12 @@
             registerProfile(user);
             if (failure) syncProblem(failure);
             else if (!cloud || unsynced) dataChanged();
+            // סיור הסבר: רק אם החשבון עוד לא ראה אותו, ורק כשהאתר באמת פתוח בפניו
+            if (!failure) setTimeout(() => {
+                if (number !== loadNumber || window.tourSeen() || document.querySelector('#banScreen, #closedScreen, #supportScreen')) return;
+                window.markTourSeen();
+                window.startTour?.();
+            }, 1500);
         });
     </script>
 
@@ -5074,7 +5085,7 @@
     <!-- מרכז עזרה (תשובות מוכנות בלבד, לא משנה ולא מוחק כלום) וסיור הסבר לחשבון חדש -->
     <button id="helpBtn" type="button" title="מרכז עזרה" aria-label="מרכז עזרה">❓ עזרה</button>
     <style>
-        #helpBtn { position:fixed; right:14px; bottom:14px; z-index:45; padding:11px 16px; border-radius:999px; background:#e62429; color:#fff; font-weight:900; font-size:15px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
+        #helpBtn { position:fixed; right:14px; bottom:84px; z-index:45; padding:11px 16px; border-radius:999px; background:#e62429; color:#fff; font-weight:900; font-size:15px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
         html.locked #helpBtn { display:none; }
     </style>
     <script>
@@ -5288,7 +5299,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '94202bc05288';
+        var VERSION = '3d315ec9fa4e';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
