@@ -894,6 +894,23 @@
             writeStored('settings', chatSettings);
         };
 
+        // הזמנת חברים: קוד אישי לקישור, ומטבע על כל חבר שהצטרף דרכו. נשמר בחשבון הפרטי בלבד
+        window.myInviteCode = function() { return chatSettings.inviteCode || ''; };
+        window.makeInviteCode = function() {
+            if (!chatSettings.inviteCode) {
+                chatSettings = Object.assign({}, chatSettings, { inviteCode: Math.random().toString(36).slice(2, 10) });
+                writeStored('settings', chatSettings);
+            }
+            return chatSettings.inviteCode;
+        };
+        window.myCoins = function() { return (chatSettings.coins || []).length; };
+        window.addCoin = function(uid) {
+            var coins = chatSettings.coins || [];
+            if (coins.indexOf(uid) !== -1) return false;
+            chatSettings = Object.assign({}, chatSettings, { coins: coins.concat(uid) });
+            writeStored('settings', chatSettings);
+            return true;
+        };
         window.tourSeen = function() { return !!chatSettings.tourSeen; };
         window.markTourSeen = function() {
             chatSettings = Object.assign({}, chatSettings, { tourSeen: true });
@@ -3713,6 +3730,11 @@
         auth.languageCode = 'he'; // מייל האיפוס נשלח בעברית
         const params = new URLSearchParams(location.search);
         if (params.get('mode') === 'resetPassword') showResetPage(params.get('oobCode'));
+        // קישור הזמנה: זוכרים מי הזמין עד שנכנסים לחשבון
+        if (/^[\w-]{1,128}$/.test(params.get('invite') || '') && /^[a-z0-9]{4,20}$/.test(params.get('code') || '')) {
+            try { localStorage.setItem('mcu_invite', JSON.stringify({ by: params.get('invite'), code: params.get('code') })); } catch (_) {}
+            history.replaceState(null, '', location.pathname);
+        }
 
         function showResetPage(code) {
             const page = document.createElement('div');
@@ -4189,6 +4211,76 @@
             img.alt = '';
             return img;
         }
+        let friendsLoaded = false;
+        const accepting = new Set();
+        async function processInvites() {
+            if (!activeUser || !cloudReady || !friendsLoaded || supportBlocked || readSupport()) return;
+            const me = activeUser.uid;
+            // מי שהגיע דרך קישור שולח בקשה למזמין
+            let invite = null;
+            try { invite = JSON.parse(localStorage.getItem('mcu_invite')); localStorage.removeItem('mcu_invite'); } catch (_) {}
+            if (invite && invite.by !== me && relation(invite.by) === 'none') {
+                const members = [me, invite.by].sort();
+                setDoc(doc(db, 'friendships', members.join('_')), { members, from: me, status: 'pending', updated: Date.now(), invite: invite.code })
+                    .then(() => window.showToast('הצטרפת דרך הזמנה. תהיו חברים ברגע שהמזמין יהיה באתר', 'fas fa-user-plus text-green-400'))
+                    .catch((error) => console.error(error));
+            }
+            // אצל המזמין: בקשה עם הקוד שלי מאושרת לבד ומזכה במטבע
+            const code = window.myInviteCode();
+            if (!code) return;
+            for (const [id, f] of Object.entries(friendships)) {
+                if (f.invite !== code || f.from === me || accepting.has(id)) continue;
+                accepting.add(id);
+                try {
+                    if (f.status === 'pending') await setDoc(doc(db, 'friendships', id), { status: 'accepted', updated: Date.now() }, { merge: true });
+                    if (activeUser?.uid === me && window.addCoin(f.from)) {
+                        window.showToast('חבר הצטרף דרך ההזמנה שלך! קיבלת מטבע 🎉', 'fas fa-coins text-amber-400');
+                        renderPeople();
+                    }
+                } catch (error) { console.error(error); }
+                accepting.delete(id);
+            }
+        }
+        function inviteLink() {
+            return location.origin + location.pathname + '?invite=' + activeUser.uid + '&code=' + window.makeInviteCode();
+        }
+        async function copyInvite() {
+            const link = inviteLink();
+            try {
+                await navigator.clipboard.writeText(link);
+                window.showToast('הקישור הועתק', 'fas fa-check-circle text-green-400');
+            } catch (_) { window.prompt('העתיקו את הקישור:', link); }
+        }
+        function inviteBox() {
+            const box = el('div', 'flex-shrink:0;padding:12px;border-top:1px solid #334155;background:#171b26');
+            box.id = 'inviteBox';
+            const top = el('div', 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px');
+            const coins = el('div', 'flex-shrink:0;display:flex;align-items:center;gap:6px;font-weight:900;font-size:18px');
+            coins.id = 'coinCount';
+            coins.title = 'המטבעות שלי';
+            const coin = el('img', 'width:30px;height:30px;border-radius:50%;border:2px solid #fbbf24');
+            coin.src = document.getElementById('siteLogo').src;
+            coin.alt = 'מטבעות';
+            coins.append(coin, el('span', '', String(window.myCoins())));
+            top.append(el('div', 'font-weight:900;font-size:17px', 'להזמין חברים'), coins);
+            const buttons = el('div', 'display:flex;gap:8px');
+            const send = el('button', 'flex:1;padding:11px;border-radius:12px;background:#e62429;color:#fff;font-weight:900', '📤 להזמין חבר');
+            send.type = 'button';
+            send.id = 'inviteSend';
+            send.onclick = async () => {
+                if (!navigator.share) return copyInvite();
+                try { await navigator.share({ title: 'מעקב מארוול', text: 'בואו לעקוב איתי אחרי הסרטים של מארוול', url: inviteLink() }); }
+                catch (error) { if (error.name !== 'AbortError') copyInvite(); }
+            };
+            const copy = el('button', 'flex-shrink:0;padding:11px 18px;border-radius:12px;background:#262b3a;border:1px solid #475569;color:#fff;font-weight:900', 'העתקה');
+            copy.type = 'button';
+            copy.id = 'inviteCopy';
+            copy.onclick = copyInvite;
+            buttons.append(send, copy);
+            top.style.flexWrap = 'wrap';
+            box.append(top, el('div', 'color:#94a3b8;font-size:13px;font-weight:700;margin-bottom:8px', 'על כל חבר שמצטרף דרך הקישור שלך מקבלים מטבע. רק אתם רואים את המטבעות שלכם.'), buttons);
+            return box;
+        }
         function closeChat() {
             if (stopMessages) { stopMessages(); stopMessages = null; }
             openPeer = null;
@@ -4249,7 +4341,7 @@
             search.value = chatSearchText;
             const list = el('div', 'flex:1;overflow-y:auto;padding:12px');
             const noMatch = el('p', 'display:none;color:#94a3b8;text-align:center', 'לא נמצאו משתמשים בשם הזה');
-            card.append(search, list);
+            card.append(search, list, inviteBox());
             // כל מילה שמוקלדת צריכה להופיע בשם, גם חלקית
             const filter = () => {
                 chatSearchText = search.value;
@@ -4676,6 +4768,7 @@
             checkedChats = {};
             if (stopFriends) { stopFriends(); stopFriends = null; }
             friendships = {};
+            friendsLoaded = false;
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
             if (!user) return;
@@ -4686,6 +4779,8 @@
             }, (error) => console.error(error));
             stopFriends = onSnapshot(query(collection(db, 'friendships'), where('members', 'array-contains', user.uid)), (snapshot) => {
                 friendships = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
+                if (!snapshot.metadata?.fromCache) friendsLoaded = true;
+                processInvites();
                 updateChatBadge();
                 // אם החברות בוטלה בזמן צ'אט פתוח, חוזרים לרשימה
                 if (openPeer && relation(openPeer) !== 'friends') { stopMessages?.(); stopMessages = null; openPeer = null; }
@@ -5095,6 +5190,7 @@
             cloudReady = !failure;
             keepUnsynced = !failure || local !== null;
             window.onDataChanged = dataChanged;
+            processInvites();
 
             gate.style.display = 'none';
             bar.style.display = 'flex';
@@ -5454,16 +5550,19 @@
             { title: 'תצוגת טלפון / מחשב', text: 'מחליף את צורת התצוגה של האתר.', find: one('#viewToggle') },
             { title: 'הפרופיל שלי', text: 'שינוי שם ותמונה, הזמן שהייתם באתר, והתנתקות.', find: one('#accountProfileToggle') },
             { title: 'צ׳אט', text: 'שולחים בקשת חברות ומתכתבים עם חברים.', find: one('#chatBtn') },
+            { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שמצטרף דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
             { title: 'הצעות ובאגים', text: 'יש רעיון או תקלה? שולחים מכאן למנהל.', find: one('#feedbackBtn') },
             { title: 'מרכז עזרה', text: 'שאלה על האתר? לוחצים כאן. אפשר גם להפעיל מכאן את הסיור שוב.', find: one('#helpBtn') }
         ];
-        var tour = null, at = 0, openedMovie = false;
+        var tour = null, at = 0, openedMovie = false, openedChat = false;
+        function closeChatStep() { if (openedChat) document.getElementById('chatClose')?.click(); openedChat = false; }
         function closeMovie() { if (openedMovie && window.closeModal) window.closeModal(); openedMovie = false; }
         function endTour() {
             if (!tour) return;
             tour.remove();
             tour = null;
             closeMovie();
+            closeChatStep();
             cancelAnimationFrame(frame);
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
@@ -5510,6 +5609,8 @@
             at = index;
             var step = STEPS[at];
             closeMovie();
+            closeChatStep();
+            if (step.chat) { document.getElementById('chatBtn').click(); openedChat = true; }
             if (step.movie) {
                 var first = document.querySelector('#moviesGrid [onclick*="toggleWatched"]:not([hidden])');
                 var id = first && Number((first.getAttribute('onclick').match(/\d+/) || [])[0]);
@@ -5569,7 +5670,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '02e99e3d9bfc';
+        var VERSION = '3ee51d0511fc';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
