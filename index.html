@@ -911,15 +911,23 @@
         window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus); };
         // ===== חנות =====
         var RARITY = { common: { name: 'רגיל', price: 1, color: '#94a3b8' }, rare: { name: 'נדיר', price: 3, color: '#38bdf8' },
-            epic: { name: 'אפי', price: 6, color: '#c084fc' }, legendary: { name: 'אגדי', price: 10, color: '#fbbf24' } };
+            epic: { name: 'אפי', price: 6, color: '#c084fc' }, legendary: { name: 'אגדי', price: 10, color: '#fbbf24' },
+            exclusive: { name: 'בלעדי', price: 0, color: '#f43f5e' } };
         var SHOP = { frame: {}, title: {}, color: {}, theme: {} };
         var SHOP_NAMES = { frame: '🖼️ מסגרות', title: '🏷️ תארים', color: '🌈 צבע לשם', theme: '🎨 רקע לאתר' };
-        [['frame', 'white', 'לבנה', 'common'], ['frame', 'green', 'ירוקה', 'common'], ['frame', 'blue', 'כחולה', 'common'], ['frame', 'gold', 'זהב', 'rare'],
-         ['frame', 'neon', 'ניאון ורוד', 'rare'], ['frame', 'fire', 'אש', 'epic'], ['frame', 'ice', 'קרח', 'epic'], ['frame', 'rainbow', 'אינסוף', 'legendary'],
-         ['title', 'fan', '🍿 אוהד', 'common'], ['title', 'night', '🌙 צופה לילה', 'common'], ['title', 'marathon', '🏃 מרתוניסט', 'rare'], ['title', 'collector', '📚 אספן', 'rare'],
-         ['title', 'hero', '🛡️ גיבור', 'epic'], ['title', 'champ', '🏆 אלוף ה-MCU', 'epic'], ['title', 'legend', '👑 אגדה', 'legendary'], ['title', 'multi', '🌌 שליט המולטיוורס', 'legendary'],
-         ['color', 'green', 'ירוק', 'common'], ['color', 'sky', 'תכלת', 'common'], ['color', 'pink', 'ורוד', 'rare'], ['color', 'gold', 'זהב', 'epic'], ['color', 'rainbow', 'קשת', 'legendary'],
-         ['theme', 'red', 'אדום לילה', 'common'], ['theme', 'ocean', 'אוקיינוס', 'common'], ['theme', 'forest', 'יער', 'rare'], ['theme', 'galaxy', 'גלקסיה', 'epic'], ['theme', 'royal', 'זהב מלכותי', 'legendary']
+        [['frame', 'white', 'ויבראניום', 'common'], ['frame', 'green', 'קרינת גאמה', 'common'], ['frame', 'blue', 'טסרקט', 'common'], ['frame', 'red', 'אדום סטארק', 'common'], ['frame', 'purple', 'ווקנדה', 'common'],
+         ['frame', 'gold', 'חליפת איירון מן', 'rare'], ['frame', 'neon', 'קוואנטום', 'rare'], ['frame', 'portal', 'פורטל הקוסם', 'rare'], ['frame', 'mind', 'אבן התודעה', 'rare'],
+         ['frame', 'fire', 'לפיד אנושי', 'epic'], ['frame', 'ice', 'יוטונהיים', 'epic'], ['frame', 'thunder', 'הברק של ת\'ור', 'epic'], ['frame', 'symbiote', 'סימביוט', 'epic'],
+         ['frame', 'rainbow', 'כפפת האינסוף', 'legendary'], ['frame', 'chaos', 'קסם הכאוס', 'legendary'], ['frame', 'crown', '👑 כתר המייסד', 'exclusive'],
+         ['title', 'fan', '🍿 טירון S.H.I.E.L.D', 'common'], ['title', 'night', '🕷️ שכן ידידותי', 'common'], ['title', 'ant', '🐜 גיבור זעיר', 'common'],
+         ['title', 'marathon', '🚀 שומר הגלקסיה', 'rare'], ['title', 'collector', '🐾 לוחם ווקנדה', 'rare'], ['title', 'arrow', '🏹 קלע מדויק', 'rare'], ['title', 'agent', '🕵️ סוכן S.H.I.E.L.D', 'rare'],
+         ['title', 'hero', '🛡️ נוקם', 'epic'], ['title', 'champ', '⚡ אל הרעם', 'epic'], ['title', 'wizard', '🔮 הקוסם העליון', 'epic'], ['title', 'smash', '💚 הענק הירוק', 'epic'],
+         ['title', 'legend', '🔨 ראוי לפטיש', 'legendary'], ['title', 'multi', '🌌 שומר המולטיוורס', 'legendary'], ['title', 'infinity', '💎 אדון האינסוף', 'legendary'],
+         ['title', 'boss', '👑 מלך היקום של מארוול', 'exclusive'], ['title', 'watcher', '👁️ הצופה הקדמון', 'exclusive'], ['title', 'creator', '🌠 יוצר המולטיוורס', 'exclusive'],
+         ['color', 'green', 'ירוק ענק', 'common'], ['color', 'sky', 'כחול קפטן', 'common'], ['color', 'red', 'אדום עכביש', 'common'],
+         ['color', 'pink', 'ורוד קוואנטום', 'rare'], ['color', 'purple', 'סגול ת\'אנוס', 'rare'], ['color', 'gold', 'זהב סטארק', 'epic'], ['color', 'silver', 'גולש הכסף', 'epic'], ['color', 'rainbow', 'הביפרוסט', 'legendary'],
+         ['theme', 'red', 'רשת העכביש', 'common'], ['theme', 'ocean', 'מעמקי טאלוקאן', 'common'], ['theme', 'forest', 'מעבדת גאמה', 'rare'], ['theme', 'wakanda', 'ווקנדה', 'rare'], ['theme', 'symbiote', 'סימביוט', 'rare'],
+         ['theme', 'galaxy', 'שומרי הגלקסיה', 'epic'], ['theme', 'sanctum', 'מקדש הקוסם', 'epic'], ['theme', 'royal', 'אסגארד', 'legendary']
         ].forEach(function(item) { SHOP[item[0]][item[1]] = { name: item[2], rarity: item[3] }; });
         function shopItem(kind, id) { return Object.prototype.hasOwnProperty.call(SHOP, kind) && Object.prototype.hasOwnProperty.call(SHOP[kind], id) ? SHOP[kind][id] : null; }
         window.shopSpent = function(owned) {
@@ -927,6 +935,23 @@
         };
         window.myCoins = function() { return Math.max(0, window.earnedCoins() - window.shopSpent(chatSettings.owned)); };
         window.myStyle = function() { return Object.assign({}, chatSettings.equipped); };
+        // פריטים בלעדיים מצוירים רק אצל בעל האתר (לפי shared/owner, שרק הוא יכול לכתוב)
+        window.safeStyle = function(person) {
+            var style = Object.assign({}, person && person.style);
+            if (!person || !window.ownerUid || person.uid !== window.ownerUid) ['frame', 'title'].forEach(function(kind) {
+                var item = shopItem(kind, style[kind]);
+                if (item && item.rarity === 'exclusive') delete style[kind];
+            });
+            return style;
+        };
+        // בפעם הראשונה בעל האתר מקבל את התואר הגבוה ביותר
+        window.giveOwnerTitle = function() {
+            if (chatSettings.ownerTitle) return;
+            var equipped = window.myStyle();
+            equipped.title = 'boss';
+            if (!equipped.frame) equipped.frame = 'crown';
+            saveShop({ equipped: equipped, ownerTitle: true });
+        };
         // מצייר מסגרת, צבע ותואר. מזהים לא מוכרים (ממשתמשים אחרים) לא מצוירים
         window.frameAvatar = function(node, style) {
             node.className = node.className.replace(/\s*\bframe-\w+/g, '');
@@ -940,8 +965,9 @@
             node.appendChild(text);
             if (style && shopItem('title', style.title)) {
                 var badge = document.createElement('span');
-                badge.className = 'name-title';
-                badge.style.color = RARITY[SHOP.title[style.title].rarity].color;
+                var top = SHOP.title[style.title].rarity === 'exclusive';
+                badge.className = top ? 'name-title name-rainbow' : 'name-title';
+                if (!top) badge.style.color = RARITY[SHOP.title[style.title].rarity].color;
                 badge.textContent = SHOP.title[style.title].name;
                 node.appendChild(badge);
             }
@@ -991,9 +1017,11 @@
                 tabs.appendChild(tab);
             });
             var grid = make('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px');
-            Object.keys(SHOP[kind]).forEach(function(id) {
+            Object.keys(SHOP[kind]).filter(function(id) { return isOwner || SHOP[kind][id].rarity !== 'exclusive'; })
+                .sort(function(a, b) { return (SHOP[kind][b].rarity === 'exclusive') - (SHOP[kind][a].rarity === 'exclusive'); })
+                .forEach(function(id) {
                 var item = SHOP[kind][id], rarity = RARITY[item.rarity], key = kind + ':' + id;
-                var owned = (chatSettings.owned || []).indexOf(key) !== -1, on = window.myStyle()[kind] === id;
+                var owned = (isOwner && (kind === 'title' || item.rarity === 'exclusive')) || (chatSettings.owned || []).indexOf(key) !== -1, on = window.myStyle()[kind] === id;
                 var box = make('div', 'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:#0b0f19;border:2px solid ' + rarity.color + ';border-radius:14px;padding:12px 8px');
                 box.className = 'shop-item';
                 box.dataset.key = key;
@@ -4043,13 +4071,15 @@
         window.reportOwner = () => { if (ownerError && activeUser) window.explainOwner(ownerError, activeUser.email); };
         function checkOwner(number) {
             ownerError = '';
-            setDoc(doc(db, 'shared', 'owner'), { checked: Date.now() })
-                .then(() => { if (number === loadNumber) { window.setOwner(true); ownerKnown = true; applyClosure(); } })
+            const me = activeUser.uid;
+            setDoc(doc(db, 'shared', 'owner'), { checked: Date.now(), uid: me })
+                .then(() => { if (number === loadNumber) { window.ownerUid = me; window.setOwner(true); ownerKnown = true; applyClosure(); window.giveOwnerTitle(); } })
                 .catch((error) => {
                     if (number !== loadNumber) return;
                     ownerError = error.code || 'error';
                     ownerKnown = true;
                     applyClosure();
+                    getDoc(doc(db, 'shared', 'owner')).then((snapshot) => { window.ownerUid = (snapshot.exists() && snapshot.data().uid) || null; }).catch(() => {});
                 });
         }
         // פרופיל: שם, אימייל וכניסה אחרונה (בלי סיסמאות). רק המנהל רואה את כולם
@@ -4359,7 +4389,7 @@
             const card = el('div', 'margin:auto;width:100%;max-width:360px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:10px;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:24px;color:#fff;text-align:center');
             card.appendChild(avatarNode(person, 140));
             const heading = el('div', 'font-size:26px;font-weight:900;overflow-wrap:anywhere');
-            window.styledName(heading, person.name || 'ללא שם', person.style);
+            window.styledName(heading, person.name || 'ללא שם', window.safeStyle(person));
             card.appendChild(heading);
             card.appendChild(window.presenceNode(person.uid));
             if (relation(person.uid) === 'friends') card.appendChild(el('div', 'color:#cbd5e1;font-weight:700', '🤝 אתם חברים'));
@@ -4405,11 +4435,11 @@
         }
         function avatarNode(person, size) {
             const style = 'flex-shrink:0;width:' + size + 'px;height:' + size + 'px;border-radius:50%;border:2px solid #e62429;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#0b0f19';
-            if (!isImageData(person.avatar)) { const face = el('div', style, '👤'); window.frameAvatar(face, person.style); return face; }
+            if (!isImageData(person.avatar)) { const face = el('div', style, '👤'); window.frameAvatar(face, window.safeStyle(person)); return face; }
             const img = el('img', style);
             img.src = person.avatar;
             img.alt = '';
-            window.frameAvatar(img, person.style);
+            window.frameAvatar(img, window.safeStyle(person));
             return img;
         }
         let friendsLoaded = false;
@@ -4679,7 +4709,7 @@
                 row.dataset.name = (person.name || 'ללא שם').toLowerCase();
                 row.appendChild(clickableAvatar(person, 48));
                 const who = el('div', 'flex:1;min-width:0;font-weight:800;font-size:17px;overflow-wrap:anywhere', person.name || 'ללא שם');
-                window.styledName(who, person.name || 'ללא שם', person.style);
+                window.styledName(who, person.name || 'ללא שם', window.safeStyle(person));
                 who.appendChild(window.presenceNode(person.uid));
                 row.appendChild(who);
                 if (isUnread(person.uid)) row.appendChild(el('span', 'color:#f87171;font-weight:800;font-size:13px;white-space:nowrap', '● חדש'));
@@ -5586,6 +5616,20 @@
         .frame-neon { border:3px solid #f472b6 !important; box-shadow:0 0 14px #ec4899 !important; }
         .frame-fire { border:3px solid #f97316 !important; animation:frameFire 1.6s ease-in-out infinite; }
         .frame-ice { border:3px solid #bae6fd !important; animation:frameIce 2.4s ease-in-out infinite; }
+        .frame-red { border:3px solid #dc2626 !important; } .frame-purple { border:3px solid #7c3aed !important; }
+        .frame-portal { border:3px dashed #fb923c !important; box-shadow:0 0 14px #f97316 !important; }
+        .frame-mind { border:3px solid #fde047 !important; box-shadow:0 0 14px #eab308 !important; }
+        .frame-thunder { border:3px solid #7dd3fc !important; animation:frameThunder 2s ease-in-out infinite; }
+        .frame-symbiote { border:5px double #111 !important; box-shadow:0 0 0 2px #e5e7eb, 0 0 14px #000 !important; }
+        .frame-chaos { border:4px solid #ef4444 !important; animation:frameChaos 2.2s ease-in-out infinite; }
+        .frame-crown { border:4px solid #fde047 !important; outline:3px solid #e62429; outline-offset:2px; animation:frameRainbow 6s linear infinite; }
+        @keyframes frameThunder { 0%,100% { box-shadow:0 0 6px #38bdf8; } 50% { box-shadow:0 0 14px #fff, 0 0 26px #3b82f6; } }
+        @keyframes frameChaos { 0%,100% { box-shadow:0 0 8px #ef4444, 0 0 14px #be123c; } 50% { box-shadow:0 0 16px #fb7185, 0 0 30px #e11d48; } }
+        .name-red { color:#f87171; } .name-purple { color:#a78bfa; }
+        .name-silver { color:#e5e7eb; text-shadow:0 0 8px rgba(226,232,240,.8); }
+        .theme-wakanda { background:radial-gradient(circle at 80% 10%,#6d28d9,transparent 50%),#0a0612 !important; background-attachment:fixed !important; }
+        .theme-symbiote { background:linear-gradient(160deg,#262626,#000 70%) fixed !important; }
+        .theme-sanctum { background:radial-gradient(circle at 15% 80%,#c2410c,transparent 50%),#120a05 !important; background-attachment:fixed !important; }
         .frame-rainbow { border-width:4px !important; border-style:solid !important; animation:frameRainbow 5s linear infinite; }
         @keyframes frameFire { 0%,100% { box-shadow:0 0 6px #f97316, 0 0 12px #dc2626; } 50% { box-shadow:0 0 12px #fbbf24, 0 0 24px #ea580c; } }
         @keyframes frameIce { 0%,100% { box-shadow:0 0 6px #38bdf8; } 50% { box-shadow:0 0 18px #e0f2fe, 0 0 28px #38bdf8; } }
@@ -6017,7 +6061,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'a40190e7a7c4';
+        var VERSION = 'acd326108602';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
