@@ -6289,6 +6289,27 @@
             if (has(/ (מי|מה) (זה|זאת|זו|הוא|היא)| מי משחק| שחקן| שחקנית| כוחות| כח /) && character) return character[1];
             if (has(/אבני האינסוף|אבני אינסוף|אבנים/)) return 'יש שש אבני אינסוף: חלל (כחולה), מוח (צהובה), מציאות (אדומה), כוח (סגולה), זמן (ירוקה) ונשמה (כתומה). תאנוס אוסף אותן ב"מלחמת האינסוף".';
             if (has(/ (ב|ה)?סדר |מאיפה להתחיל/)) movie = null;
+            // "הראשון של אקס מן" שואל על הסדרה, לא על הסרט בשם הזה
+            if (movie && /^(אקס־מן|ספיידרמן)$/.test(movie.title) && has(/ (ה)?(ראשון|אחרון)/)) movie = null;
+            if (!movie) {
+                var released = moviesData.filter(function (m) { return !isFuture(m) && m.year; }).sort(function (a, b) { return a.year - b.year; });
+                var kind = has(/אקס|x men/) ? 'xmen' : has(/ (ה|ב)?mcu /) ? 'mcu' : has(/סדרה|סדרות/) ? 'series' : has(/ספיידר|עכביש/) ? 'spiderman' : null;
+                if (kind) released = released.filter(function (m) { return (m.cats || [m.cat]).indexOf(kind) !== -1; });
+                // שאלה על העתיד ("מה הסרט הבא") נענית בהמשך
+                if (released.length && !has(/בקרוב|עתיד|הבא|יוצאים|ייצא|יצא בעתיד/)) {
+                    var first = has(/ (ה|מה)?(ראשון|ראשונה)| הכי (ישן|ישנה|מוקדם)/), last = has(/ (ה)?(אחרון|אחרונה)| הכי (חדש|חדשה)/);
+                    if ((first || last) && has(/סרט|סדרה|יצא|כותר|mcu|מארוול|אקס|ספיידר/)) {
+                        var year = released[first ? 0 : released.length - 1].year;
+                        var same = released.filter(function (m) { return m.year === year; });
+                        return (first ? (same.length > 1 ? 'הראשונים שיצאו' : 'הראשון שיצא') : (same.length > 1 ? 'האחרונים שיצאו' : 'האחרון שיצא')) + ' (מתוך הרשימה באתר), בשנת ' + year + ':\n' + names(same) + (first && !kind ? '\n\nב-MCU הראשון היה "איירון מן" (2008).' : '');
+                    }
+                    var asked = clean.match(/ (?:ב|ב )?((?:19|20)\d\d) /);
+                    if (asked && has(/סרט|סדרה|סדרות|יצא|יצאו/)) {
+                        var that = released.filter(function (m) { return String(m.year) === asked[1]; });
+                        return that.length ? 'ב-' + asked[1] + ' יצאו (מתוך הרשימה באתר):\n' + names(that) : 'ברשימה באתר אין משהו שיצא ב-' + asked[1] + '.';
+                    }
+                }
+            }
             if (movie) {
                 if (has(/ (אחרי|לפני) /)) {
                     var order = inList(movie.cat), at = order.indexOf(movie), next = order[at + (has(/ לפני /) ? -1 : 1)];
@@ -6331,7 +6352,31 @@
                 var points = item.k.reduce(function (sum, word) { return clean.indexOf(word) === -1 ? sum : sum + word.length; }, 0);
                 if (points > score) { best = item; score = points; }
             });
-            return best || { a: 'על זה עוד אין לי תשובה. אפשר לשאול על סרט מהרשימה, על דמות, על סדר צפייה או על מה שיוצא בקרוב, או לשלוח למנהל ב"הצעות ובאגים".', feedback: true };
+            return best || { wiki: text, a: 'על זה עוד אין לי תשובה. אפשר לשאול על סרט מהרשימה, על דמות, על סדר צפייה או על מה שיוצא בקרוב, או לשלוח למנהל ב"הצעות ובאגים".', feedback: true };
+        }
+        // אין תשובה מוכנה: מחפשים בוויקיפדיה בעברית ומציגים רק ערכים שקשורים למארוול
+        var FILLER = /^(מי|מה|איך|איפה|מתי|למה|כמה|האם|זה|זו|זאת|הוא|היא|הם|של|את|על|עם|יש|אין|לי|לו|אני|אתה|תגיד|ספר|תספר|בבקשה|הכי|קוראים|שם|מארוול)$/;
+        function searchWiki(text) {
+            var words = plain(text).trim().split(' ').filter(function (w) { return w && !FILLER.test(w); });
+            if (!words.length) return Promise.resolve(null);
+            function search(terms) {
+                var url = 'https://he.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=8&prop=extracts&exintro=1&explaintext=1&exlimit=max&gsrsearch=' + encodeURIComponent(terms + ' מארוול');
+                return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
+                    var pages = Object.keys((data.query && data.query.pages) || {}).map(function (k) { return data.query.pages[k]; });
+                    return pages.sort(function (a, b) { return a.index - b.index; })
+                        .find(function (page) { return page.extract && /מארוול|Marvel/i.test(page.title + ' ' + page.extract); }) || null;
+                });
+            }
+            return search(words.join(' ')).then(function (page) {
+                if (page) return page;
+                var longest = words.slice().sort(function (a, b) { return b.length - a.length; })[0];
+                return words.length > 1 ? search(longest) : null;
+            }).then(function (page) {
+                if (!page) return null;
+                var sentences = page.extract.replace(/\n+/g, ' ').match(/[^.]+\.+(\s|$)|[^.]+$/g) || [page.extract], shown = '';
+                for (var i = 0; i < sentences.length && (shown + sentences[i]).length < 500; i++) shown += sentences[i];
+                return { title: page.title, text: (shown || page.extract.slice(0, 500) + '…').trim(), link: 'https://he.wikipedia.org/wiki/' + encodeURIComponent(page.title.replace(/ /g, '_')) };
+            });
         }
         function closeHelp() { var old = document.getElementById('helpModal'); if (old) old.remove(); }
         function openHelp() {
@@ -6376,7 +6421,22 @@
                 dots.append(make('span'), make('span'), make('span'));
                 turn.answer.appendChild(dots);
                 scrollDown();
-                turn.timer = setTimeout(function () {
+                var token = turn.token = {};
+                var found = result.wiki ? searchWiki(result.wiki).catch(function () { return null; }) : null;
+                function show(page) {
+                    // בינתיים מחקו או ערכו את ההודעה
+                    if (turn.token !== token || !turn.answer.isConnected) return;
+                    if (page) {
+                        turn.answer.textContent = '📖 ' + page.title + '\n' + page.text;
+                        var more = make('a', 'display:block;margin-top:8px;color:#93c5fd;font-weight:700;font-size:13px;text-decoration:underline', 'מתוך ויקיפדיה · לקריאה נוספת');
+                        more.className = 'help-wiki';
+                        more.href = page.link;
+                        more.target = '_blank';
+                        more.rel = 'noopener';
+                        turn.answer.appendChild(more);
+                        scrollDown();
+                        return;
+                    }
                     turn.answer.textContent = result.a;
                     if (result.feedback && window.openFeedbackModal) {
                         var open = button('שליחת הודעה למנהל', 'display:block;margin-top:8px;padding:8px 12px;border-radius:8px;background:#e62429;color:#fff;font-weight:800;font-size:14px', function () { closeHelp(); window.openFeedbackModal(); });
@@ -6384,7 +6444,8 @@
                         turn.answer.appendChild(open);
                     }
                     scrollDown();
-                }, 2000);
+                }
+                turn.timer = setTimeout(function () { if (found) found.then(show); else show(null); }, 2000);
             }
             var editing = null;
             var editBar = make('div', 'display:none;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid #334155;flex-shrink:0;color:#fbbf24;font-weight:800;font-size:14px');
@@ -6488,7 +6549,7 @@
             modal.appendChild(card);
             document.body.appendChild(modal);
             var hello = say(false);
-            hello.textContent = 'שלום! 👋 אני עוזר אוטומטי עם תשובות על מארוול ועל האתר. שאלו על סרט, דמות או סדר צפייה, או בחרו שאלה למטה.';
+            hello.textContent = 'שלום! 👋 אני עוזר אוטומטי עם תשובות על מארוול ועל האתר. שאלו על סרט, דמות או סדר צפייה, או בחרו שאלה למטה. כשאין לי תשובה אני מחפש בוויקיפדיה, אז אל תכתבו פרטים אישיים.';
             log.appendChild(hello);
         }
         document.getElementById('helpBtn').onclick = openHelp;
@@ -6635,7 +6696,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'ae132873571f';
+        var VERSION = 'fdefd592b807';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
