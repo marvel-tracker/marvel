@@ -725,8 +725,10 @@
             trash: 'mcu_deleted_movies_bin',
             added: 'mcu_added_titles',
             hidden: 'mcu_hidden_by_admin',
-            ratings: 'mcu_my_ratings'
+            ratings: 'mcu_my_ratings',
+            settings: 'mcu_chat_settings'
         };
+        var chatSettings = {};
 
         // כותרים שנוספו לאתר אחרי שכבר היו לאנשים רשימות שמורות
         var addedTitles = [];
@@ -851,14 +853,21 @@
             addedTitles = data.added || [];
             hiddenByAdmin = data.hidden || [];
             myRatings = data.ratings || {};
+            chatSettings = data.settings || {};
             addNewTitles();
             fixThunderbolts();
             migrateLists();
         }
 
         function collectData() {
-            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles, hidden: hiddenByAdmin, ratings: myRatings };
+            return { movies: moviesData, watched: watchedMovies, categories: customCategories, trash: deletedMoviesBin, added: addedTitles, hidden: hiddenByAdmin, ratings: myRatings, settings: chatSettings };
         }
+
+        window.readReceiptsOn = function() { return chatSettings.receipts !== false; };
+        window.setReadReceipts = function(on) {
+            chatSettings = { receipts: !!on };
+            writeStored('settings', chatSettings);
+        };
 
         function loadSavedData() {
             applyData(currentUid ? readLocalData(currentUid) : null);
@@ -3866,6 +3875,8 @@
         const lastMessage = async (chatId) => (await getDocs(query(collection(db, 'chats/' + chatId + '/messages'), orderBy('created'), limitToLast(1)))).docs[0]?.data();
         let checkedChats = {};
         function receiveChats(raw, uid) {
+            peerReads = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => [chatId, chat.read || {}]));
+            paintTicks();
             const toCheck = [];
             myChats = Object.fromEntries(Object.entries(raw).map(([chatId, chat]) => {
                 if (chat.lastFrom === uid || !(chat.lastAt > lastRead(chatId))) return [chatId, chat];
@@ -4041,6 +4052,12 @@
             const typing = document.activeElement?.id === 'chatSearch';
             const card = chatFrame();
             chatHeader(card, "צ'אט");
+            const gear = el('button', 'flex-shrink:0;width:38px;height:38px;border-radius:50%;background:#1e293b;color:#fff;font-size:18px', '⚙️');
+            gear.type = 'button';
+            gear.id = 'chatSettingsBtn';
+            gear.setAttribute('aria-label', "הגדרות צ'אט");
+            gear.onclick = openChatSettings;
+            card.firstChild.insertBefore(gear, card.firstChild.lastChild);
             const search = el('input', 'flex-shrink:0;box-sizing:border-box;margin:10px 12px 0;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
             search.id = 'chatSearch';
             search.type = 'search';
@@ -4084,11 +4101,75 @@
             filter();
             if (typing) { search.focus(); }
         }
+        // אישורי קריאה: בכל שיחה נשמר read[uid] = הזמן של ההודעה האחרונה שהמשתמש ראה
+        let peerReads = {}, refreshConversation = null;
+        function paintTicks() {
+            const box = document.getElementById('chatMessages');
+            if (!box || !openPeer) return;
+            const seen = window.readReceiptsOn() ? (peerReads[chatIdWith(openPeer)]?.[openPeer] || 0) : 0;
+            box.querySelectorAll('.ticks').forEach((tick) => {
+                const read = seen >= Number(tick.dataset.created);
+                tick.style.color = read ? '#5cd6ff' : 'rgba(255,255,255,.55)';
+                tick.title = read ? 'נקראה' : 'נשלחה';
+                tick.classList.toggle('read', read);
+            });
+        }
+        // היום, אתמול, שם היום בשבוע, ואחרי שבוע תאריך
+        function dayLabel(time) {
+            const day = new Date(time), today = new Date();
+            day.setHours(0, 0, 0, 0);
+            today.setHours(0, 0, 0, 0);
+            const ago = Math.round((today - day) / 86400000);
+            if (ago <= 0) return 'היום';
+            if (ago === 1) return 'אתמול';
+            if (ago < 7) return day.toLocaleDateString('he-IL', { weekday: 'long' });
+            return day.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
+        }
+        function paintDays(box) {
+            box.querySelectorAll('.chat-day').forEach((node) => node.remove());
+            let previous = '';
+            box.querySelectorAll('.chat-bubble').forEach((bubble) => {
+                const time = Number(bubble.dataset.created), key = new Date(time).toDateString();
+                if (key === previous) return;
+                previous = key;
+                const label = el('div', 'align-self:center;flex-shrink:0;padding:4px 12px;border-radius:9px;background:#1e293b;border:1px solid #334155;color:#cbd5e1;font-size:13px;font-weight:800', dayLabel(time));
+                label.className = 'chat-day';
+                bubble.before(label);
+            });
+        }
+        function openChatSettings() {
+            const modal = document.getElementById('chatModal');
+            if (!modal) return;
+            document.getElementById('chatSettings')?.remove();
+            const view = el('div', 'position:fixed;inset:0;z-index:2;background:rgba(0,0,0,.9);display:flex;padding:16px;overflow-y:auto');
+            view.id = 'chatSettings';
+            const card = el('div', 'margin:auto;width:100%;max-width:360px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:20px');
+            const toggle = el('button', '');
+            toggle.type = 'button';
+            toggle.id = 'receiptsToggle';
+            const paint = () => {
+                const on = window.readReceiptsOn();
+                toggle.textContent = on ? '✓✓ אישורי קריאה: פועלים' : 'אישורי קריאה: כבויים';
+                toggle.setAttribute('aria-pressed', String(on));
+                toggle.style.cssText = 'width:100%;padding:14px;border-radius:12px;color:#fff;font-weight:900;font-size:16px;background:' + (on ? '#15803d' : '#475569');
+            };
+            toggle.onclick = () => { window.setReadReceipts(!window.readReceiptsOn()); paint(); };
+            paint();
+            const close = el('button', 'width:100%;margin-top:14px;padding:12px;border-radius:10px;background:#334155;color:#fff;font-weight:800', 'סגירה');
+            close.type = 'button';
+            close.id = 'settingsClose';
+            close.onclick = () => view.remove();
+            card.append(el('div', 'font-size:20px;font-weight:900;margin-bottom:14px', "⚙️ הגדרות צ'אט"), toggle,
+                el('p', 'color:#94a3b8;font-size:14px;font-weight:700;margin-top:10px', 'כשזה כבוי, אחרים לא רואים וי כחול כשקראת את ההודעה שלהם, וגם אצלך לא יופיע וי כחול.'), close);
+            view.appendChild(card);
+            modal.appendChild(view);
+        }
         function messageBubble(chatId, messageId, m, me, list) {
             const mine = m.from === me;
             const bubble = el('div', 'max-width:80%;flex-shrink:0;padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'));
             bubble.className = mine ? 'chat-bubble mine' : 'chat-bubble';
             bubble.dataset.id = messageId;
+            bubble.dataset.created = m.created;
             if (typeof m.image === 'string' && m.image.startsWith('data:image/')) {
                 const picture = el('img', 'display:block;width:240px;max-width:100%;max-height:300px;object-fit:contain;border-radius:10px;cursor:pointer');
                 picture.className = 'chat-image';
@@ -4107,7 +4188,7 @@
                 bubble.appendChild(el('div', '', m.text));
             }
             const foot = el('div', 'display:flex;gap:12px;justify-content:flex-end;align-items:center;font-size:11px;direction:ltr');
-            foot.appendChild(el('span', 'opacity:.7', new Date(m.created).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })));
+            foot.appendChild(el('span', 'opacity:.7', new Date(m.created).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })));
             if (mine) {
                 const remove = el('button', 'color:#fecaca;font-weight:700;font-size:12px;padding:4px', '🗑');
                 remove.type = 'button';
@@ -4136,13 +4217,17 @@
                         // מעדכנים את השיחה כדי שלא יישאר "חדש" על הודעה שנמחקה
                         try {
                             const last = await lastMessage(chatId);
-                            await setDoc(doc(db, 'chats', chatId), { members: chatId.split('_'), lastAt: last ? last.created : 0, lastFrom: last ? last.from : '' });
+                            await setDoc(doc(db, 'chats', chatId), { members: chatId.split('_'), lastAt: last ? last.created : 0, lastFrom: last ? last.from : '' }, { merge: true });
                         } catch (error) { console.error(error); }
                     };
                     choice('ביטול', '#334155', 'delete-no').onclick = () => { ask.remove(); remove.style.display = ''; };
                     bubble.appendChild(ask);
                 };
                 foot.appendChild(remove);
+                const tick = el('span', 'font-size:15px;font-weight:900;letter-spacing:-4px;padding-right:4px;color:rgba(255,255,255,.55)', '✓✓');
+                tick.className = 'ticks';
+                tick.dataset.created = m.created;
+                foot.appendChild(tick);
             }
             bubble.appendChild(foot);
             return bubble;
@@ -4270,7 +4355,7 @@
             const post = async (content) => {
                 const time = Date.now();
                 try {
-                    await setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), lastAt: time, lastFrom: me });
+                    await setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), lastAt: time, lastFrom: me }, { merge: true });
                     await setDoc(doc(db, 'chats/' + id + '/messages', time + '-' + Math.random().toString(36).slice(2, 8)), { from: me, text: '', created: time, ...content });
                     return true;
                 } catch (error) {
@@ -4295,27 +4380,45 @@
                 photo.disabled = false;
             };
             mic.onclick = () => recordVoice(form, mic, (audio) => post({ audio }));
+            // וי כחול נשלח רק כשהשיחה באמת על המסך
+            let incoming = 0, reported = 0;
+            const sendReadReceipt = () => {
+                if (document.hidden || openPeer !== person.uid || !messages.isConnected || !window.readReceiptsOn()) return;
+                if (incoming <= Math.max(reported, peerReads[id]?.[me] || 0)) return;
+                reported = incoming;
+                setDoc(doc(db, 'chats', id), { members: [me, person.uid].sort(), read: { [me]: incoming } }, { merge: true })
+                    .catch((error) => { reported = 0; console.error(error); });
+            };
+            // גם חזרה לאתר, ומעבר ליום חדש בחצות
+            refreshConversation = () => { sendReadReceipt(); paintDays(messages); };
             stopMessages = onSnapshot(query(collection(db, 'chats/' + id + '/messages'), orderBy('created'), limitToLast(200)), (snapshot) => {
                 const shown = new Map([...messages.querySelectorAll('.chat-bubble')].map((node) => [node.dataset.id, node]));
                 [...messages.children].forEach((node) => { if (!node.classList.contains('chat-bubble')) node.remove(); });
                 if (!snapshot.docs.length) messages.appendChild(el('p', 'color:#64748b;text-align:center', 'עדיין אין הודעות. כתבו את הראשונה 👋'));
                 let latest = 0, added = false;
+                incoming = 0;
                 snapshot.docs.forEach((d) => {
                     const m = d.data();
                     latest = Math.max(latest, m.created);
+                    if (m.from !== me) incoming = Math.max(incoming, m.created);
                     if (shown.has(d.id)) { shown.delete(d.id); return; }
                     messages.appendChild(messageBubble(id, d.id, m, me, messages));
                     added = true;
                 });
                 shown.forEach((node) => node.remove()); // נמחקו
+                paintDays(messages);
+                paintTicks();
                 if (added) messages.scrollTop = messages.scrollHeight;
                 if (latest) markRead(id, latest);
+                sendReadReceipt();
                 updateChatBadge();
             }, (error) => {
                 messages.textContent = '';
                 messages.appendChild(el('p', 'color:#f87171;text-align:center', 'לא הצלחנו לטעון. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')'));
             });
         }
+        document.addEventListener('visibilitychange', () => { if (openPeer && !document.hidden) refreshConversation?.(); });
+        setInterval(() => { const box = document.getElementById('chatMessages'); if (box) paintDays(box); }, 60000);
         document.getElementById('chatBtn').addEventListener('click', async () => {
             if (!activeUser) return;
             openPeer = null;
@@ -4867,7 +4970,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '3f5268cb742d';
+        var VERSION = 'd34a646f53de';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
