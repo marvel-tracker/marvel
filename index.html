@@ -5109,15 +5109,45 @@
             document.body.appendChild(screen);
             openEnvelope(screen, card, coin, totalLine, total - count, total);
         }
+        // הודעה מהמנהל כגלויה: עפה פנימה עם התמונה, ומתהפכת לצד שבו כתוב
         function showNote(note) {
             if (document.getElementById('siteTour')) { setTimeout(showCoinPopup, 2000); return; }
             const me = activeUser.uid;
-            const screen = el('div', 'position:fixed;inset:0;z-index:1000014;background:rgba(0,0,0,.92);display:flex;padding:20px;overflow-y:auto');
+            const screen = el('div', 'position:fixed;inset:0;z-index:1000014;background:rgba(0,0,0,.92);display:flex;flex-direction:column;padding:20px;overflow:hidden auto');
             screen.id = 'coinPopup';
             screen.dir = 'rtl';
             screen.setAttribute('role', 'dialog');
-            const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:2px solid #38bdf8;border-radius:22px;padding:28px 22px;color:#fff');
-            const ok = el('button', 'width:100%;margin-top:22px;padding:14px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:18px', 'הבנתי');
+            const box = el('div', 'margin:auto;width:100%;max-width:440px;perspective:1200px');
+            // שני הצדדים באותה משבצת, כדי שהגלויה תגדל לפי אורך ההודעה
+            const card = el('div', 'display:grid;transform-style:preserve-3d');
+            card.id = 'postcard';
+            const side = 'grid-area:1/1;box-sizing:border-box;min-height:290px;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 22px 45px rgba(0,0,0,.6);';
+            const airmail = 'repeating-linear-gradient(45deg,#dc2626 0 12px,#fff8e7 12px 20px,#2563eb 20px 32px,#fff8e7 32px 40px)';
+            const logo = document.getElementById('siteLogo').src;
+            const paper = el('div', side + 'padding:9px;background:' + airmail);
+            const inner = el('div', 'height:100%;box-sizing:border-box;background:#fff8e7;border-radius:4px;padding:16px;color:#3f2d20;display:flex;flex-direction:column');
+            const top = el('div', 'display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:2px solid #d6c3a1;padding-bottom:10px');
+            const heading = el('div', 'text-align:right');
+            heading.append(el('div', 'font-size:24px;font-weight:900;color:#991b1b', 'הודעה מהמנהל'),
+                el('div', 'font-size:13px;font-weight:700;color:#8a7358', new Date(note.at).toLocaleDateString('he-IL')));
+            const stamp = el('div', 'flex-shrink:0;padding:5px;background:#fff;border:3px dotted #c2a878;transform:rotate(-5deg)');
+            const mark = el('img', 'display:block;width:50px;height:50px;border-radius:4px');
+            mark.src = logo;
+            mark.alt = '';
+            stamp.appendChild(mark);
+            top.append(heading, stamp);
+            inner.append(top, el('p', 'flex:1;margin-top:12px;font-size:19px;font-weight:700;line-height:32px;text-align:right;white-space:pre-wrap;overflow-wrap:anywhere;background:repeating-linear-gradient(transparent 0 31px,#e3d3b4 31px 32px)', String(note.text || '')));
+            paper.appendChild(inner);
+            const picture = el('div', side + 'transform:rotateY(180deg);padding:9px;background:#fff8e7;display:flex');
+            const art = el('div', 'flex:1;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;background:radial-gradient(circle at 30% 20%,#ef4444,transparent 55%),linear-gradient(160deg,#7f1d1d,#1e1b4b 75%)');
+            const big = el('img', 'width:110px;height:110px;border-radius:50%;border:4px solid #fbbf24');
+            big.src = logo;
+            big.alt = '';
+            art.append(big, el('div', 'font-size:28px;font-weight:900;text-shadow:0 3px 10px rgba(0,0,0,.6)', 'גלויה בשבילך! ✨'));
+            picture.appendChild(art);
+            card.append(paper, picture);
+            box.appendChild(card);
+            const ok = el('button', 'width:100%;margin-top:18px;padding:14px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:18px', 'הבנתי');
             ok.type = 'button';
             ok.id = 'coinOk';
             ok.onclick = () => {
@@ -5125,12 +5155,18 @@
                 screen.remove();
                 showCoinPopup();
             };
-            card.append(el('div', 'font-size:54px', '✉️'),
-                el('h1', 'font-size:26px;font-weight:900;margin:8px 0 12px', 'הודעה מהמנהל'),
-                el('p', 'font-size:18px;font-weight:700;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere', String(note.text || '')),
-                ok);
-            screen.appendChild(card);
+            box.appendChild(ok);
+            screen.appendChild(box);
             document.body.appendChild(screen);
+            if (!card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            card.animate([
+                { transform: 'translate(110vw,-30vh) rotate(35deg) rotateY(180deg) scale(.4)', offset: 0 },
+                { transform: 'translate(0,0) rotate(-4deg) rotateY(180deg) scale(1.04)', offset: .38 },
+                { transform: 'translate(0,0) rotate(0) rotateY(180deg) scale(1)', offset: .62 },
+                { transform: 'translate(0,-14px) rotate(2deg) rotateY(80deg) scale(1.08)', offset: .8 },
+                { transform: 'translate(0,0) rotate(0) rotateY(0) scale(1)', offset: 1 }
+            ], { duration: 2300, easing: 'ease-in-out', fill: 'backwards' });
+            ok.animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 400, delay: 2200, fill: 'backwards' });
         }
         function showItemGift(key) {
             // באמצע הסיור מחכים שיסתיים
@@ -7064,7 +7100,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'e49ff9fcc8d9';
+        var VERSION = '83bdcb62755a';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
