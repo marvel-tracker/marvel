@@ -908,6 +908,10 @@
         // bonus = מה שהמנהל הוסיף פחות מה שהוריד. given = כל מה שנתן אי פעם (להודעה)
         var coinGrant = { bonus: 0, given: 0 };
         window.setCoinGrant = function(grant) { coinGrant = { bonus: (grant && grant.bonus) || 0, given: (grant && grant.given) || 0 }; };
+        // פריטים מהחנות שהמנהל נתן במתנה. null = עוד לא נטען מהענן
+        var gifts = null;
+        window.setGifts = function(list) { gifts = Array.isArray(list) ? list.slice() : null; };
+        window.ownsItem = function(key) { return (chatSettings.owned || []).indexOf(key) !== -1 || (gifts || []).indexOf(key) !== -1; };
         window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus); };
         // ===== חנות =====
         var RARITY = { common: { name: 'רגיל', price: 1, color: '#94a3b8' }, rare: { name: 'נדיר', price: 3, color: '#38bdf8' },
@@ -960,7 +964,7 @@
         window.giveOwnerTitle = function() {
             // תואר מהחנות שנבחר כשהיה בחינם חוזר לתואר הבלעדי
             var current = window.myStyle().title, item = shopItem('title', current);
-            var unpaid = item && item.rarity !== 'exclusive' && (chatSettings.owned || []).indexOf('title:' + current) === -1;
+            var unpaid = item && item.rarity !== 'exclusive' && !window.ownsItem('title:' + current);
             if (chatSettings.ownerTitle && !unpaid) return;
             var equipped = window.myStyle();
             equipped.title = 'boss';
@@ -1264,7 +1268,7 @@
                 .sort(function(a, b) { return (SHOP[kind][b].rarity === 'exclusive') - (SHOP[kind][a].rarity === 'exclusive'); })
                 .forEach(function(id) {
                 var item = SHOP[kind][id], rarity = RARITY[item.rarity], key = kind + ':' + id;
-                var owned = (isOwner && item.rarity === 'exclusive') || (chatSettings.owned || []).indexOf(key) !== -1, on = window.myStyle()[kind] === id;
+                var owned = (isOwner && item.rarity === 'exclusive') || window.ownsItem(key), on = window.myStyle()[kind] === id;
                 var box = make('div', 'display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;background:#0b0f19;border:2px solid ' + rarity.color + ';border-radius:14px;padding:12px 8px');
                 box.className = 'shop-item';
                 box.dataset.key = key;
@@ -1300,6 +1304,51 @@
         window.markGiftSeen = function() {
             chatSettings = Object.assign({}, chatSettings, { giftSeen: coinGrant.given });
             writeStored('settings', chatSettings);
+        };
+        // מתנה שבוטלה יורדת גם מהפרופיל. מחזיר מתנה שעוד לא הוצגה עליה הודעה
+        window.nextItemGift = function() {
+            if (!gifts) return null;
+            var seen = chatSettings.giftItemsSeen || [];
+            var cancelled = seen.filter(function(key) { return gifts.indexOf(key) === -1; });
+            if (cancelled.length) {
+                var equipped = window.myStyle();
+                cancelled.forEach(function(key) {
+                    var part = key.split(':');
+                    if (equipped[part[0]] === part[1] && (chatSettings.owned || []).indexOf(key) === -1) delete equipped[part[0]];
+                });
+                saveShop({ equipped: equipped, giftItemsSeen: seen.filter(function(key) { return gifts.indexOf(key) !== -1; }) });
+            }
+            return gifts.find(function(key) { return seen.indexOf(key) === -1 && shopItem(key.split(':')[0], key.split(':')[1]); }) || null;
+        };
+        window.markItemGiftSeen = function(key) { saveShop({ giftItemsSeen: (chatSettings.giftItemsSeen || []).concat(key) }); };
+        window.useItem = function(key) {
+            if (!window.ownsItem(key)) return;
+            var equipped = window.myStyle(), part = key.split(':');
+            equipped[part[0]] = part[1];
+            saveShop({ equipped: equipped });
+        };
+        // שם הפריט ותצוגה קטנה שלו
+        window.itemInfo = function(key) {
+            var kind = key.split(':')[0], id = key.split(':')[1], item = shopItem(kind, id);
+            if (!item) return null;
+            var node = document.createElement('div');
+            node.style.cssText = 'display:flex;align-items:center;justify-content:center;height:110px';
+            var inner = document.createElement('div');
+            if (kind === 'frame') { inner.style.cssText = 'width:84px;height:84px;border-radius:50%;background:#262b3a;display:flex;align-items:center;justify-content:center;font-size:40px'; inner.textContent = '👤'; inner.className = 'frame-' + id; }
+            else if (kind === 'title') { inner.style.cssText = 'font-size:56px'; inner.textContent = '🏷️'; }
+            else if (kind === 'color') { inner.style.cssText = 'font-size:30px;font-weight:900'; window.styledName(inner, 'השם שלך', { color: id }); }
+            else if (kind === 'theme') { inner.style.cssText = 'width:150px;height:90px;border-radius:14px;border:2px solid #475569'; inner.className = 'theme-' + id; }
+            else { inner.style.cssText = 'font-size:64px'; inner.textContent = item.name.split(' ')[0]; }
+            node.appendChild(inner);
+            var labels = { frame: 'מסגרת', title: 'תואר', color: 'צבע לשם', theme: 'רקע לאתר', effect: 'אפקט לפרופיל' };
+            return { node: node, label: labels[kind], name: item.name };
+        };
+        window.shopCatalog = function() {
+            var labels = { frame: '🖼️ מסגרות', title: '🏷️ תארים', color: '🌈 צבע לשם', theme: '🎨 רקע לאתר', effect: '✨ אפקט לפרופיל' };
+            return Object.keys(labels).map(function(kind) {
+                return { label: labels[kind], items: Object.keys(SHOP[kind]).filter(function(id) { return SHOP[kind][id].rarity !== 'exclusive'; })
+                    .map(function(id) { return { key: kind + ':' + id, name: SHOP[kind][id].name }; }) };
+            });
         };
         window.addCoin = function(uid) {
             var coins = chatSettings.coins || [];
@@ -2677,6 +2726,7 @@
                 '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
                 '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
                 '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">מטבעות</button>' +
+                '<button type="button" id="accessGift" style="' + button + 'background:#be185d">🎁 מתנה מהחנות</button>' +
                 '<div id="scarePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155"></div>' +
                 (closed ?
                     '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0b0f19;border:1px solid #b91c1c"><p id="closureStatus" style="color:#f87171;font-weight:800;font-size:16px"></p>' +
@@ -2704,6 +2754,7 @@
             on('#accessExit', function() { modal.remove(); });
             modal.querySelector('#accessCoins').prepend(window.coinIcon(24), '\u2003');
             on('#accessCoins', function() { modal.remove(); openCoinsModal(); });
+            on('#accessGift', function() { modal.remove(); openGiftModal(); });
             on('#accessScare', function() {
                 var panel = modal.querySelector('#scarePanel');
                 if (panel.style.display !== 'none') { panel.style.display = 'none'; return; }
@@ -2803,6 +2854,76 @@
                     window.userCoins(user.uid).then(paint).catch(function() { total.textContent = 'לא הצלחנו לטעון'; });
                 });
             }).catch(function(error) { list.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+        }
+
+        function openGiftModal() {
+            if (!isOwner || !isAdminLoggedIn || !window.setUserGift) return;
+            document.getElementById('giftModal')?.remove();
+            function make(tag, css, text) { var node = document.createElement(tag); if (css) node.style.cssText = css; if (text !== undefined) node.textContent = text; return node; }
+            function fail(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+            var modal = make('div', 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto');
+            modal.id = 'giftModal';
+            modal.dir = 'rtl';
+            var card = make('div', 'margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff');
+            var top = make('div', 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px');
+            var heading = make('h2', 'font-size:20px;font-weight:800;overflow-wrap:anywhere;min-width:0');
+            var close = make('button', 'flex-shrink:0;width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff', '✕');
+            close.type = 'button';
+            close.id = 'giftClose';
+            close.onclick = function() { modal.remove(); };
+            top.append(heading, close);
+            var body = make('div');
+            card.append(top, body);
+            modal.appendChild(card);
+            document.body.appendChild(modal);
+            function users() {
+                heading.textContent = '🎁 למי לתת מתנה?';
+                body.replaceChildren(make('p', 'color:#94a3b8', 'טוען...'));
+                window.loadUsers().then(function(list) {
+                    body.replaceChildren();
+                    list.forEach(function(user) {
+                        var row = make('button', 'display:block;width:100%;text-align:right;background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:12px;margin-bottom:8px;color:#fff;font-weight:800;overflow-wrap:anywhere', user.name || user.email || 'ללא שם');
+                        row.type = 'button';
+                        row.className = 'gift-user';
+                        row.onclick = function() { items(user); };
+                        body.appendChild(row);
+                    });
+                }).catch(function(error) { body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+            }
+            function items(user) {
+                heading.textContent = '🎁 ' + (user.name || user.email || 'ללא שם');
+                body.replaceChildren(make('p', 'color:#94a3b8', 'טוען...'));
+                function paint(has) {
+                    var back = make('button', 'width:100%;padding:11px;border-radius:10px;background:#334155;color:#fff;font-weight:800;margin-bottom:12px', '→ חזרה לרשימה');
+                    back.type = 'button';
+                    back.onclick = users;
+                    body.replaceChildren(back);
+                    window.shopCatalog().forEach(function(group) {
+                        body.appendChild(make('h3', 'font-weight:900;color:#fbbf24;margin:14px 0 8px', group.label));
+                        group.items.forEach(function(item) {
+                            var row = make('div', 'display:flex;align-items:center;gap:8px;margin-bottom:6px');
+                            row.className = 'gift-item';
+                            row.dataset.key = item.key;
+                            var bought = has.bought.indexOf(item.key) !== -1, given = has.gifts.indexOf(item.key) !== -1;
+                            var button = make('button', 'flex-shrink:0;padding:8px 12px;border-radius:10px;color:#fff;font-weight:800;background:' + (bought ? '#334155' : given ? '#7f1d1d' : '#15803d'), bought ? 'כבר קנה' : given ? 'ביטול מתנה' : '🎁 לתת');
+                            button.type = 'button';
+                            button.disabled = bought;
+                            button.onclick = function() {
+                                body.querySelectorAll('.gift-item button').forEach(function(b) { b.disabled = true; });
+                                var place = modal.scrollTop;
+                                window.setUserGift(user.uid, item.key, !given)
+                                    .then(function(now) { paint(now); showToast(given ? 'המתנה בוטלה' : 'המתנה נשלחה', 'fas fa-check-circle text-green-400'); })
+                                    .catch(function(error) { paint(has); fail(error); })
+                                    .then(function() { modal.scrollTop = place; });
+                            };
+                            row.append(make('div', 'flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere', item.name), button);
+                            body.appendChild(row);
+                        });
+                    });
+                }
+                window.userItems(user.uid).then(paint).catch(function(error) { body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+            }
+            users();
         }
 
         function openAnnounceModal() {
@@ -4395,6 +4516,19 @@
             await setDoc(doc(db, 'support', uid), { coins: { bonus: now.bonus + change, given: now.given + Math.max(0, change) } }, { merge: true });
             return now.total + change;
         };
+        // פריטי חנות במתנה: מה כבר יש למשתמש, ונתינה או ביטול
+        window.userItems = async (uid) => {
+            const [user, support] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'support', uid))]);
+            const data = user.exists() ? JSON.parse(user.data().data) : null;
+            return { bought: data?.settings?.owned || [], gifts: (support.exists() && support.data().gifts) || [] };
+        };
+        window.setUserGift = async (uid, key, give) => {
+            const now = await window.userItems(uid);
+            const list = now.gifts.filter((k) => k !== key);
+            if (give) list.push(key);
+            await setDoc(doc(db, 'support', uid), { gifts: list }, { merge: true });
+            return { bought: now.bought, gifts: list };
+        };
         window.loadUsers = async () => {
             adminNames = readNames(await getDoc(namesDoc));
             return (await getDocs(collection(db, 'profiles'))).docs.map((d) => withName({ ...d.data(), uid: d.id }, d.id));
@@ -4636,6 +4770,8 @@
             card.appendChild(avatarNode(person, 140));
             const heading = el('div', 'font-size:26px;font-weight:900;overflow-wrap:anywhere');
             window.styledName(heading, person.name || 'ללא שם', window.safeStyle(person));
+            const badge = heading.querySelector('.name-title');
+            if (badge) badge.style.cssText += ';display:table;margin:4px auto 0;font-size:15px;white-space:normal';
             card.appendChild(heading);
             card.appendChild(window.presenceNode(person.uid));
             if (relation(person.uid) === 'friends') card.appendChild(el('div', 'color:#cbd5e1;font-weight:700', '🤝 אתם חברים'));
@@ -4724,6 +4860,8 @@
         function showCoinPopup() {
             if (!activeUser || !cloudReady || supportBlocked || readSupport()) return;
             if (document.querySelector('#coinPopup, #banScreen, #closedScreen')) return;
+            const itemKey = window.nextItemGift();
+            if (itemKey) { showItemGift(itemKey); return; }
             // מתנה שהורדה לפני שנראתה לא מוצגת
             if (window.newGift() > 0 && window.earnedCoins() === 0) window.markGiftSeen();
             const gift = Math.min(window.newGift(), window.earnedCoins());
@@ -4760,6 +4898,37 @@
             document.body.appendChild(screen);
             openEnvelope(screen, card, coin, totalLine, total - count, total);
         }
+        function showItemGift(key) {
+            // באמצע הסיור מחכים שיסתיים
+            if (document.getElementById('siteTour')) { setTimeout(showCoinPopup, 2000); return; }
+            const info = window.itemInfo(key), me = activeUser.uid;
+            const screen = el('div', 'position:fixed;inset:0;z-index:1000014;background:rgba(0,0,0,.92);display:flex;padding:20px;overflow-y:auto');
+            screen.id = 'coinPopup';
+            screen.dir = 'rtl';
+            screen.setAttribute('role', 'dialog');
+            const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:2px solid #fbbf24;border-radius:22px;padding:28px 22px;color:#fff;box-shadow:0 0 60px rgba(251,191,36,.35)');
+            const finish = (use) => {
+                if (activeUser?.uid === me) { window.markItemGiftSeen(key); if (use) window.useItem(key); }
+                screen.remove();
+                showCoinPopup();
+            };
+            const use = el('button', 'width:100%;margin-top:22px;padding:14px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:18px', 'להשתמש עכשיו');
+            use.type = 'button';
+            use.id = 'giftUse';
+            use.onclick = () => finish(true);
+            const ok = el('button', 'width:100%;margin-top:8px;padding:12px;border-radius:12px;background:#334155;color:#fff;font-weight:800', 'הסכמה והמשך');
+            ok.type = 'button';
+            ok.id = 'coinOk';
+            ok.onclick = () => finish(false);
+            card.append(info.node,
+                el('h1', 'font-size:30px;font-weight:900;margin:14px 0 8px', 'קיבלת מתנה! 🎉'),
+                el('p', 'font-size:17px;font-weight:700;color:#cbd5e1;line-height:1.6', '🎁 המנהל נתן לך ' + info.label + ' מהחנות:'),
+                el('p', 'font-size:22px;font-weight:900;color:#fbbf24;margin-top:6px', info.name),
+                use, ok);
+            screen.appendChild(card);
+            document.body.appendChild(screen);
+            openEnvelope(screen, card, info.node);
+        }
         // מעטפה נוחתת, רועדת ונפתחת, המכתב יוצא ממנה ואז ההודעה. נגיעה במסך מדלגת
         function openEnvelope(screen, card, coin, totalLine, before, total) {
             if (!card.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -4776,7 +4945,7 @@
             layer('inset:0;background:#b91c1c;border-radius:12px;z-index:3;clip-path:polygon(0 100%,50% 48%,100% 100%)');
             const flap = layer('left:0;right:0;top:0;height:62%;background:#ef4444;z-index:4;transform-origin:top;clip-path:polygon(0 0,100% 0,50% 100%)');
             const seal = box.appendChild(el('img', 'position:absolute;left:calc(50% - 26px);top:calc(62% - 30px);width:52px;height:52px;border-radius:50%;border:3px solid #fbbf24;z-index:5'));
-            seal.src = coin.src;
+            seal.src = document.getElementById('siteLogo').src;
             seal.alt = '';
             stage.appendChild(box);
             screen.appendChild(stage);
@@ -4794,6 +4963,7 @@
                 play(card, [{ opacity: 0, transform: 'scale(.3) translateY(120px)' }, { opacity: 1, transform: 'scale(1.06)', offset: .7 }, { opacity: 1, transform: 'scale(1)' }], 650, { easing: 'ease-out' });
                 play(coin, [{ transform: 'rotateY(0deg) scale(.4)' }, { transform: 'rotateY(1080deg) scale(1.15)', offset: .85 }, { transform: 'rotateY(1080deg) scale(1)' }], 1500, { easing: 'ease-out' });
                 // הסכום עולה בהדרגה
+                if (!totalLine) { confetti(screen); return; }
                 const start = performance.now();
                 const count = (now) => {
                     const part = Math.min(1, Math.max(0, (now - start) / 1200));
@@ -5360,6 +5530,7 @@
             friendships = {};
             friendsLoaded = false;
             window.setCoinGrant(null);
+            window.setGifts(null);
             document.getElementById('coinPopup')?.remove();
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
@@ -5724,6 +5895,7 @@
                 stamp = (snapshot.exists() && snapshot.data().at) || 0;
                 apply();
                 window.setCoinGrant(snapshot.exists() ? snapshot.data().coins : null);
+                window.setGifts((snapshot.exists() && snapshot.data().gifts) || []);
                 if (document.getElementById('chatModal')) renderPeople();
                 showCoinPopup();
             }, (error) => console.error(error));
@@ -6314,7 +6486,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '6d23707122ac';
+        var VERSION = 'f267f7ab6121';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
