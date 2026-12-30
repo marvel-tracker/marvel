@@ -2161,9 +2161,20 @@
             modal.innerHTML = '<div style="width:100%;max-width:460px;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff;box-sizing:border-box;overflow-y:auto">' +
                 '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h2 style="font-size:20px;font-weight:800">משתמשים</h2>' +
                 '<button type="button" id="usersClose" style="width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff">✕</button></div>' +
-                '<p id="usersStatus" style="color:#94a3b8;font-size:13px;margin-bottom:10px">טוען...</p><div id="usersList"></div></div>';
+                '<p id="usersStatus" style="color:#94a3b8;font-size:13px;margin-bottom:10px">טוען...</p><p id="usersCount" style="font-weight:800;font-size:16px;margin-bottom:10px"></p><div id="usersList"></div></div>';
             document.body.appendChild(modal);
             modal.querySelector('#usersClose').onclick = function() { modal.remove(); };
+
+            var counter = setInterval(function() {
+                if (!modal.isConnected) { clearInterval(counter); return; }
+                var marks = Array.from(modal.querySelectorAll('.user-row [data-presence]'));
+                if (!marks.length) return;
+                var online = marks.filter(function(mark) { return mark.textContent === '● מחובר'; }).length;
+                var text = '🟢 מחוברים: ' + online + '    🔴 לא מחוברים: ' + (marks.length - online);
+                var count = modal.querySelector('#usersCount');
+                count.style.whiteSpace = 'pre-wrap';
+                if (count.textContent !== text) count.textContent = text;
+            }, 500);
 
             Promise.all([window.loadUsers(), window.loadBans().catch(function() { return {}; })]).then(function(results) {
                 var users = results[0], bans = results[1];
@@ -2289,7 +2300,13 @@
         function listScareTargets(panel) {
             function line(text) { var node = document.createElement('p'); node.style.cssText = 'color:#94a3b8;font-weight:700;text-align:center'; node.textContent = text; return node; }
             panel.replaceChildren(line('טוען...'));
-            window.onlineUsers().then(function(users) {
+            var shown = null;
+            var stop = window.watchOnline(function(users) {
+                // החלון נסגר: מפסיקים לעקוב
+                if (!panel.isConnected || panel.style.display === 'none') { stop(); return; }
+                var key = JSON.stringify(users.map(function(user) { return [user.uid, user.name]; }));
+                if (key === shown) return;
+                shown = key;
                 panel.replaceChildren();
                 if (!users.length) panel.appendChild(line('אף אחד לא מחובר כרגע'));
                 users.forEach(function(user) {
@@ -2313,13 +2330,7 @@
                     row.append(name, send);
                     panel.appendChild(row);
                 });
-                var again = document.createElement('button');
-                again.type = 'button';
-                again.textContent = '🔄 רענון';
-                again.style.cssText = 'display:block;margin:4px auto 0;color:#94a3b8;font-weight:800';
-                again.onclick = function() { listScareTargets(panel); };
-                panel.appendChild(again);
-            }).catch(function(error) { panel.replaceChildren(line('לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')')); });
+            }, function(error) { panel.replaceChildren(line('לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')')); });
         }
 
         function openAnnounceModal() {
@@ -3980,9 +3991,15 @@
         }
         // ===== הקפצה: המנהל שולח תמונה מפחידה למשתמש מחובר (shared/scare: כולם קוראים, רק המנהל כותב) =====
         let stopScare = null, lastScare = null;
-        window.onlineUsers = async () => (await getDocs(collection(db, 'directory'))).docs
-            .map((d) => withName({ ...d.data(), uid: d.id }, d.id))
-            .filter((p) => p.uid !== activeUser?.uid && Date.now() - (p.lastActive || 0) < 150000);
+        // רשימה חיה: מי שיוצא מהאתר יורד ממנה לבד. מחזירה פונקציה שמפסיקה את המעקב
+        window.watchOnline = (show, fail) => {
+            let docs = null;
+            const paint = () => docs && show(docs.map((d) => withName({ ...d.data(), uid: d.id }, d.id))
+                .filter((p) => p.uid !== activeUser?.uid && Date.now() - (p.lastActive || 0) < 60000));
+            const stop = onSnapshot(query(collection(db, 'directory')), (snapshot) => { docs = snapshot.docs; paint(); }, fail);
+            const timer = setInterval(paint, 3000);
+            return () => { clearInterval(timer); stop(); };
+        };
         window.sendScare = (to) => setDoc(doc(db, 'shared', 'scare'), { to, created: Date.now() });
         const scareFace = '<svg viewBox="0 0 200 260" style="width:100%;height:100%" role="img" aria-label="פרצוף מפחיד">' +
             '<path d="M100 8C42 8 18 55 22 112c3 45 14 62 22 92 8 28 30 48 56 48s48-20 56-48c8-30 19-47 22-92C182 55 158 8 100 8z" fill="#cfd3c8"/>' +
@@ -3994,11 +4011,14 @@
             '<path d="M70 20l8 34-10 20M140 30l-12 28 8 16M30 140l20 10-6 22M172 136l-22 16 8 18" stroke="#4a4f45" stroke-width="2" fill="none"/></svg>';
         function showScare() {
             document.getElementById('jumpScare')?.remove();
-            const screen = el('div', 'position:fixed;inset:0;z-index:2147483640;background:#000;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box');
+            const screen = el('div', 'position:fixed;inset:0;z-index:2147483640;background:transparent;display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box');
             screen.id = 'jumpScare';
             screen.innerHTML = scareFace;
             document.body.appendChild(screen);
             screen.firstChild.animate?.([{ transform: 'scale(.25)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+            // מהבהב פעמיים בשנייה. לא מהר יותר: הבהוב מהיר עלול לגרום להתקף אצל אנשים רגישים
+            screen.firstChild.animate?.([{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0, offset: .61 }, { opacity: 0 }], { duration: 500, iterations: 6 });
+            screen.firstChild.style.filter = 'drop-shadow(0 0 30px #000)';
             setTimeout(() => screen.remove(), 3000);
         }
         function watchScare(user) {
@@ -4682,13 +4702,13 @@
             const here = online !== false && !document.hidden && !document.getElementById('banScreen') && !document.getElementById('closedScreen');
             publishToDirectory(activeUser, { lastActive: here ? Date.now() : 0 });
         }
-        setInterval(() => { if (!document.hidden) beat(); }, 45000);
+        setInterval(() => { if (!document.hidden) beat(); }, 20000);
         document.addEventListener('visibilitychange', () => beat());
         window.addEventListener('pagehide', () => beat(false));
         document.getElementById('accountSignOut').addEventListener('click', () => beat(false), true);
         function paintPresence(node) {
             const uid = node.dataset.presence;
-            const online = !!activeUser && (uid === activeUser.uid || Date.now() - (presence[uid] || 0) < 150000);
+            const online = !!activeUser && (uid === activeUser.uid || Date.now() - (presence[uid] || 0) < 60000);
             node.textContent = online ? '● מחובר' : '● לא מחובר';
             node.style.color = online ? '#4ade80' : '#f87171';
         }
@@ -5549,7 +5569,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'adfebe6445d0';
+        var VERSION = '02e99e3d9bfc';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
