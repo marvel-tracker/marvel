@@ -4528,6 +4528,8 @@
         }
         document.addEventListener('visibilitychange', () => { if (openPeer && !document.hidden) refreshConversation?.(); });
         setInterval(() => { const box = document.getElementById('chatMessages'); if (box) paintDays(box); }, 60000);
+        window.recordVoice = recordVoice;
+        window.shrinkChatImage = shrinkChatImage;
         document.getElementById('chatBtn').addEventListener('click', async () => {
             if (!activeUser) return;
             openPeer = null;
@@ -5085,8 +5087,12 @@
     <!-- מרכז עזרה (תשובות מוכנות בלבד, לא משנה ולא מוחק כלום) וסיור הסבר לחשבון חדש -->
     <button id="helpBtn" type="button" title="מרכז עזרה" aria-label="מרכז עזרה">❓ עזרה</button>
     <style>
-        #helpBtn { position:fixed; right:14px; bottom:84px; z-index:45; padding:11px 16px; border-radius:999px; background:#e62429; color:#fff; font-weight:900; font-size:15px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
+        #helpBtn { position:fixed; right:14px; bottom:64px; z-index:45; padding:11px 16px; border-radius:999px; background:#e62429; color:#fff; font-weight:900; font-size:15px; box-shadow:0 8px 20px rgba(0,0,0,.5); }
         html.locked #helpBtn { display:none; }
+        .help-dots span { display:inline-block; width:8px; height:8px; margin:0 2px; border-radius:50%; background:#cbd5e1; animation:helpDot 1s infinite ease-in-out; }
+        .help-dots span:nth-child(2) { animation-delay:.15s; }
+        .help-dots span:nth-child(3) { animation-delay:.3s; }
+        @keyframes helpDot { 0%,60%,100% { opacity:.3; transform:translateY(0); } 30% { opacity:1; transform:translateY(-5px); } }
     </style>
     <script>
     (function () {
@@ -5155,38 +5161,136 @@
             input.maxLength = 200;
             var send = make('button', 'flex-shrink:0;padding:11px 16px;border-radius:10px;background:#e62429;color:#fff;font-weight:800', 'שאלה');
             send.id = 'helpSend';
-            function say(text, mine) {
-                var bubble = make('div', 'max-width:85%;flex-shrink:0;padding:9px 13px;border-radius:14px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'), text);
+            function scrollDown() { log.scrollTop = log.scrollHeight; }
+            function say(mine) {
+                var bubble = make('div', 'max-width:85%;flex-shrink:0;padding:9px 13px;border-radius:14px;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere;align-self:' + (mine ? 'flex-start;background:#b91c1c' : 'flex-end;background:#1e293b'));
                 bubble.className = mine ? 'help-question' : 'help-answer';
-                log.appendChild(bubble);
-                log.scrollTop = log.scrollHeight;
                 return bubble;
             }
-            function ask(text) {
-                say(text, true);
-                var result = answerFor(text), bubble = say(result.a, false);
-                if (result.feedback && window.openFeedbackModal) {
-                    var open = button('שליחת הודעה למנהל', 'display:block;margin-top:8px;padding:8px 12px;border-radius:8px;background:#e62429;color:#fff;font-weight:800;font-size:14px', function () { closeHelp(); window.openFeedbackModal(); });
-                    open.className = 'help-feedback';
-                    bubble.appendChild(open);
+            // שלוש נקודות "חושב" ורק אז התשובה
+            function reply(turn, result) {
+                clearTimeout(turn.timer);
+                turn.answer.textContent = '';
+                var dots = make('div', 'padding:6px 0 2px');
+                dots.className = 'help-dots';
+                dots.setAttribute('aria-label', 'חושב');
+                dots.append(make('span'), make('span'), make('span'));
+                turn.answer.appendChild(dots);
+                scrollDown();
+                turn.timer = setTimeout(function () {
+                    turn.answer.textContent = result.a;
+                    if (result.feedback && window.openFeedbackModal) {
+                        var open = button('שליחת הודעה למנהל', 'display:block;margin-top:8px;padding:8px 12px;border-radius:8px;background:#e62429;color:#fff;font-weight:800;font-size:14px', function () { closeHelp(); window.openFeedbackModal(); });
+                        open.className = 'help-feedback';
+                        turn.answer.appendChild(open);
+                    }
+                    scrollDown();
+                }, 2000);
+            }
+            var editing = null;
+            var editBar = make('div', 'display:none;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid #334155;flex-shrink:0;color:#fbbf24;font-weight:800;font-size:14px');
+            editBar.id = 'helpEditBar';
+            var cancelEdit = button('ביטול', 'padding:6px 12px;border-radius:8px;background:#334155;color:#fff;font-weight:800', function () { stopEdit(); input.value = ''; });
+            cancelEdit.id = 'helpEditCancel';
+            editBar.append(make('span', 'flex:1', '✏️ עורכים הודעה'), cancelEdit);
+            function stopEdit() { editing = null; editBar.style.display = 'none'; send.textContent = 'שאלה'; }
+            // כל שאלה והתשובה שלה הן זוג: מחיקה מוחקת את שתיהן, ועריכה מביאה תשובה חדשה
+            function addTurn(content, result, text) {
+                var turn = { question: say(true), answer: say(false), timer: null };
+                var body = make('div');
+                body.appendChild(content);
+                var tools = make('div', 'display:flex;gap:10px;justify-content:flex-end;margin-top:4px;font-size:14px');
+                var toolCss = 'padding:2px 4px;color:#fecaca;font-weight:800';
+                if (text !== undefined) {
+                    var pencil = button('✏️', toolCss, function () {
+                        editing = turn;
+                        editBar.style.display = 'flex';
+                        send.textContent = 'שמירה';
+                        input.value = content.textContent;
+                        input.focus();
+                    });
+                    pencil.className = 'help-edit';
+                    pencil.setAttribute('aria-label', 'עריכת ההודעה');
+                    tools.appendChild(pencil);
                 }
-                log.scrollTop = log.scrollHeight;
+                var bin = button('🗑', toolCss, function () {
+                    tools.style.display = 'none';
+                    var ask = make('div', 'display:flex;gap:6px;justify-content:flex-end;margin-top:6px');
+                    var yes = button('מחיקה', 'padding:7px 12px;border-radius:8px;background:#450a0a;color:#fff;font-weight:800;font-size:13px', function () {
+                        clearTimeout(turn.timer);
+                        turn.question.remove();
+                        turn.answer.remove();
+                        if (editing === turn) { stopEdit(); input.value = ''; }
+                    });
+                    yes.className = 'help-delete-yes';
+                    var no = button('ביטול', 'padding:7px 12px;border-radius:8px;background:#334155;color:#fff;font-weight:800;font-size:13px', function () { ask.remove(); tools.style.display = 'flex'; });
+                    no.className = 'help-delete-no';
+                    ask.append(yes, no);
+                    turn.question.appendChild(ask);
+                    scrollDown();
+                });
+                bin.className = 'help-delete';
+                bin.setAttribute('aria-label', 'מחיקת ההודעה והתשובה');
+                tools.appendChild(bin);
+                turn.question.append(body, tools);
+                log.append(turn.question, turn.answer);
+                reply(turn, result);
+            }
+            function ask(text) { addTurn(make('div', '', text), answerFor(text), text); }
+            // תמונות והקלטות נשארות רק בחלון הזה. העוזר לא יכול לראות או לשמוע אותן, ואומר את זה
+            function addPicture(data) {
+                var picture = make('img', 'display:block;width:220px;max-width:100%;max-height:260px;object-fit:contain;border-radius:10px');
+                picture.className = 'help-image';
+                picture.alt = 'תמונה';
+                picture.onload = scrollDown;
+                picture.src = data;
+                addTurn(picture, { a: 'קיבלתי תמונה, אבל אני עוזר אוטומטי ולא יכול לראות תמונות. כתבו לי במילים מה השאלה.', feedback: true });
+            }
+            function addVoice(data) {
+                var player = make('audio', 'display:block;width:220px;max-width:100%');
+                player.className = 'help-audio';
+                player.controls = true;
+                player.src = data;
+                addTurn(player, { a: 'קיבלתי הקלטה, אבל אני עוזר אוטומטי ולא יכול לשמוע אותה. כתבו לי במילים מה השאלה.', feedback: true });
             }
             FAQ.forEach(function (item) {
                 chips.appendChild(button(item.q, 'flex-shrink:0;padding:8px 12px;border-radius:999px;background:#1e293b;border:1px solid #475569;color:#fff;font-size:13px;font-weight:700;white-space:nowrap', function () { ask(item.q); }));
             });
+            var tool = 'flex-shrink:0;width:42px;height:44px;border-radius:10px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:19px';
+            var picker = make('input', 'display:none');
+            picker.type = 'file';
+            picker.accept = 'image/*';
+            picker.id = 'helpImageFile';
+            picker.onchange = function () {
+                var file = picker.files[0];
+                picker.value = '';
+                if (!file || !window.shrinkChatImage) return;
+                window.shrinkChatImage(file).then(addPicture).catch(function () { window.showToast('לא הצלחנו לקרוא את התמונה', 'fas fa-exclamation-triangle text-red-400'); });
+            };
+            var photo = button('📷', tool, function () { picker.click(); });
+            photo.id = 'helpPhoto';
+            photo.setAttribute('aria-label', 'העלאת תמונה');
+            var mic = button('🎤', tool, function () { if (window.recordVoice) window.recordVoice(form, mic, addVoice); });
+            mic.id = 'helpMic';
+            mic.setAttribute('aria-label', 'הקלטה');
             form.onsubmit = function (event) {
                 event.preventDefault();
                 var text = input.value.trim();
                 if (!text) return;
                 input.value = '';
-                ask(text);
+                if (!editing) { ask(text); return; }
+                var turn = editing;
+                stopEdit();
+                turn.question.firstChild.firstChild.textContent = text;
+                reply(turn, answerFor(text));
             };
-            form.append(input, send);
-            card.append(bar, log, chips, form);
+            form.append(picker, photo, mic, input, send);
+            card.append(bar, log, chips, editBar, form);
             modal.appendChild(card);
             document.body.appendChild(modal);
-            say('שלום! 👋 אני עוזר אוטומטי עם תשובות על האתר. בחרו שאלה למטה או כתבו שאלה משלכם.', false);
+            var hello = say(false);
+            hello.textContent = 'שלום! 👋 אני עוזר אוטומטי עם תשובות על האתר. בחרו שאלה למטה או כתבו שאלה משלכם.';
+            log.appendChild(hello);
         }
         document.getElementById('helpBtn').onclick = openHelp;
 
@@ -5299,7 +5403,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '3d315ec9fa4e';
+        var VERSION = '3069a4abe17d';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
