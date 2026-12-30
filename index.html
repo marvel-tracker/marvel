@@ -651,7 +651,7 @@
         </div>
     </div>
 
-    <div id="toastNotification" class="fixed bottom-6 right-6 z-50 hidden bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300 transform translate-y-4 opacity-0">
+    <div id="toastNotification" style="z-index:1000016" class="fixed bottom-6 right-6 z-50 hidden bg-slate-900 border border-slate-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 transition-all duration-300 transform translate-y-4 opacity-0">
         <i id="toastIcon" class="fas fa-info-circle text-amber-400 text-lg"></i>
         <span id="toastMessage" class="text-sm font-medium"></span>
     </div>
@@ -1231,6 +1231,22 @@
             window.paintStyle();
             if (window.publishStyle) window.publishStyle(window.myStyle());
         }
+        function notEnough(missing) {
+            document.getElementById('noCoins')?.remove();
+            var screen = document.createElement('div');
+            screen.id = 'noCoins';
+            screen.dir = 'rtl';
+            screen.setAttribute('role', 'alertdialog');
+            screen.style.cssText = 'position:fixed;inset:0;z-index:1000015;background:rgba(0,0,0,.75);display:flex;padding:20px';
+            screen.innerHTML = '<div style="margin:auto;width:100%;max-width:340px;box-sizing:border-box;background:#171b26;border:2px solid #e62429;border-radius:18px;padding:24px;color:#fff;text-align:center">' +
+                '<div style="font-size:24px;font-weight:900;margin-bottom:8px">אין לך מספיק מטבעות</div>' +
+                '<p id="noCoinsMissing" style="font-size:18px;font-weight:800;color:#fbbf24;margin-bottom:8px"></p>' +
+                '<p style="color:#cbd5e1;font-weight:700;line-height:1.6">מזמינים חברים דרך הצ׳אט ומקבלים עוד.</p>' +
+                '<button type="button" id="noCoinsOk" style="width:100%;margin-top:18px;padding:13px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:17px">הבנתי</button></div>';
+            screen.querySelector('#noCoinsMissing').textContent = missing === 1 ? 'חסר לך מטבע אחד' : 'חסרים לך ' + missing + ' מטבעות';
+            screen.querySelector('#noCoinsOk').onclick = function() { screen.remove(); };
+            document.body.appendChild(screen);
+        }
         window.openShop = function(kind) {
             if (!currentUid) return;
             kind = SHOP[kind] ? kind : 'frame';
@@ -1287,7 +1303,7 @@
                     var equipped = window.myStyle();
                     if (on) { delete equipped[kind]; saveShop({ equipped: equipped }); }
                     else if (owned) { equipped[kind] = id; saveShop({ equipped: equipped }); }
-                    else if (window.myCoins() < rarity.price) { showToast('חסרים לך ' + (rarity.price - window.myCoins()) + ' מטבעות. הזמינו חברים דרך הצ׳אט', 'fas fa-coins text-amber-400'); return; }
+                    else if (window.myCoins() < rarity.price) { notEnough(rarity.price - window.myCoins()); return; }
                     else if (!buy.dataset.sure) { buy.dataset.sure = '1'; buy.textContent = 'לקנות? לחצו שוב'; buy.style.background = '#e62429'; return; }
                     else { equipped[kind] = id; saveShop({ owned: (chatSettings.owned || []).concat(key), equipped: equipped }); showToast('קנית: ' + item.name, 'fas fa-check-circle text-green-400'); }
                     window.openShop(kind);
@@ -6367,22 +6383,22 @@
         function one(selector) { return function () { return document.querySelector(selector); }; }
         var STEPS = [
             { title: 'ברוכים הבאים! 🎬', text: 'כאן עוקבים אחרי הצפייה בסרטים ובסדרות של מארוול. נעבור יחד על האתר.' },
+            { title: 'הפרופיל שלי', text: 'שינוי שם ותמונה, הזמן שהייתם באתר, והתנתקות.', find: one('#accountProfileToggle') },
+            { title: 'תצוגת טלפון / מחשב', text: 'מחליף את צורת התצוגה של האתר.', find: one('#viewToggle') },
+            { title: 'הצעות ובאגים', text: 'יש רעיון או תקלה? שולחים מכאן למנהל.', find: one('#feedbackBtn') },
+            { title: 'צ׳אט', text: 'שולחים בקשת חברות ומתכתבים עם חברים.', find: one('#chatBtn') },
+            { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שיוצר חשבון דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
+            { title: 'חנות 🛒', text: 'במטבעות קונים מסגרות, תארים, צבע לשם ורקע לאתר. ככל שהפריט נדיר יותר, הוא יקר יותר.', find: one('#shopBtn') },
+            { title: 'בתוך החנות', text: 'כאן בוחרים קטגוריה: מסגרות, תארים, צבע לשם, רקע, ואפקט שמופיע כשמישהו צופה בפרופיל שלכם.', find: one('#shopTabs'), shop: true },
+            { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
+            { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
             { title: 'התקדמות צפייה', text: 'כאן רואים כמה צפיתם מתוך הרשימה שאתם נמצאים בה.', find: one('#progressBox') },
             { title: 'רשימות', text: 'כל כפתור פותח רשימה אחרת: הכל, MCU, אקס-מן, ספיידרמן, סדרות, סרטים עתידיים ועוד.', find: one('#categoryTabs') },
+            { title: 'הדירוגים שלי', text: 'כל הסרטים שדירגתם, במקום אחד.', find: one('#categoryTabs [onclick*="ratings"]') },
             { title: 'רשימה חדשה', text: 'כאן יוצרים רשימה משלכם.', find: one('#addCategoryBtn') },
             { title: 'ניהול רשימות', text: 'כאן משנים שם לרשימה או מוחקים רשימה.', find: one('#categorySettingsBtn') },
             { title: 'סימון נצפה', text: 'לחיצה על העיגול מסמנת שצפיתם. לחיצה על התמונה פותחת את פרטי הסרט והטריילר.', find: one('#moviesGrid [onclick*="toggleWatched"]:not([hidden])') },
-            { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
             { title: 'דירוג סרטים ⭐', text: 'בתוך הסרט כותבים ציון בין 1 ל-10 ולוחצים "שמירה".', find: one('#ratingBox'), movie: true },
-            { title: 'הדירוגים שלי', text: 'כל הסרטים שדירגתם, במקום אחד.', find: one('#categoryTabs [onclick*="ratings"]') },
-            { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
-            { title: 'תצוגת טלפון / מחשב', text: 'מחליף את צורת התצוגה של האתר.', find: one('#viewToggle') },
-            { title: 'הפרופיל שלי', text: 'שינוי שם ותמונה, הזמן שהייתם באתר, והתנתקות.', find: one('#accountProfileToggle') },
-            { title: 'חנות 🛒', text: 'במטבעות קונים מסגרות, תארים, צבע לשם ורקע לאתר. ככל שהפריט נדיר יותר, הוא יקר יותר.', find: one('#shopBtn') },
-            { title: 'בתוך החנות', text: 'כאן בוחרים קטגוריה: מסגרות, תארים, צבע לשם, רקע, ואפקט שמופיע כשמישהו צופה בפרופיל שלכם.', find: one('#shopTabs'), shop: true },
-            { title: 'צ׳אט', text: 'שולחים בקשת חברות ומתכתבים עם חברים.', find: one('#chatBtn') },
-            { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שיוצר חשבון דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
-            { title: 'הצעות ובאגים', text: 'יש רעיון או תקלה? שולחים מכאן למנהל.', find: one('#feedbackBtn') },
             { title: 'מרכז עזרה', text: 'שאלה על האתר? לוחצים כאן. אפשר גם להפעיל מכאן את הסיור שוב.', find: one('#helpBtn') }
         ];
         var tour = null, at = 0, openedMovie = false, openedChat = false, openedShop = false;
@@ -6505,7 +6521,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'c07288df0b71';
+        var VERSION = 'bde9bc96fb8e';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
