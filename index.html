@@ -1384,10 +1384,10 @@
             chatSettings = Object.assign({}, chatSettings, { coinsSeen: (chatSettings.coins || []).length });
             writeStored('settings', chatSettings);
         };
-        window.tourSeen = function() { return !!chatSettings.tourSeen; };
-        // מתנת הצטרפות: מטבע אחד, רק לחשבונות שנוצרו מאז שנוספה
-        window.giveWelcomeCoin = function(created) {
-            if (chatSettings.welcomeCoin || !(created >= Date.parse('2026-12-30T17:00:00Z'))) return;
+        window.introSeen = function() { return !!chatSettings.introSeen; };
+        // מתנת הצטרפות: מטבע אחד לכל חשבון, פעם אחת
+        window.giveWelcomeCoin = function() {
+            if (chatSettings.welcomeCoin) return;
             chatSettings = Object.assign({}, chatSettings, { welcomeCoin: true });
             writeStored('settings', chatSettings);
         };
@@ -1474,8 +1474,8 @@
             chatSettings = Object.assign({}, chatSettings, { welcomeSeen: true });
             writeStored('settings', chatSettings);
         };
-        window.markTourSeen = function() {
-            chatSettings = Object.assign({}, chatSettings, { tourSeen: true });
+        window.markIntroSeen = function() {
+            chatSettings = Object.assign({}, chatSettings, { introSeen: true, tourSeen: true });
             writeStored('settings', chatSettings);
         };
 
@@ -6335,16 +6335,16 @@
             registerProfile(user);
             if (failure) syncProblem(failure);
             else if (!cloud || unsynced) dataChanged();
-            // סיור הסבר: רק אם החשבון עוד לא ראה אותו, ורק כשהאתר באמת פתוח בפניו
+            // ברכה, פתיחת האתר, סיור ומתנה: פעם אחת לכל חשבון (גם ותיק), ורק כשהאתר באמת פתוח בפניו
             if (!failure) setTimeout(() => {
-                if (number !== loadNumber || window.tourSeen() || document.querySelector('#banScreen, #closedScreen, #supportScreen')) return;
+                if (number !== loadNumber || window.introSeen() || document.querySelector('#banScreen, #closedScreen, #supportScreen')) return;
                 // קודם הברכה ופתיחת האתר, ואז הסיור ומתנת ההצטרפות
                 window.showFirstEntry(() => {
                     if (number !== loadNumber) return;
-                    window.markTourSeen();
+                    window.markIntroSeen();
                     window.startTour?.();
                     // ההודעה על המטבע מחכה בעצמה שהסיור יסתיים
-                    window.giveWelcomeCoin(Date.parse(user.metadata?.creationTime || ''));
+                    window.giveWelcomeCoin();
                     showCoinPopup();
                 });
             }, 0);
@@ -6385,7 +6385,7 @@
             card.append(
                 make('div', 'font-size:40px;line-height:1', '🎉🎬🍿'),
                 make('h2', 'font-size:25px;font-weight:900;margin:10px 0', 'ברוכים הבאים!'),
-                make('p', 'font-size:17px;font-weight:700;line-height:1.7', 'כיף שהצטרפתם. כאן מסמנים אילו סרטים וסדרות של מארוול כבר ראיתם, משחקים באתגרים יומיים ואוספים מטבעות. צפייה מהנה!'),
+                make('p', 'font-size:17px;font-weight:700;line-height:1.7', 'כיף שאתם כאן. באתר מסמנים אילו סרטים וסדרות של מארוול כבר ראיתם, משחקים באתגרים יומיים ואוספים מטבעות. צפייה מהנה!'),
                 read);
             var box = make('div', 'position:relative;width:190px;height:120px;margin:-34px auto 0;z-index:3;pointer-events:none');
             var body = make('div', 'position:absolute;left:10px;right:10px;bottom:0;height:88px;border-radius:6px 6px 14px 14px;background:linear-gradient(#c81e23,#8f1014);box-shadow:0 14px 30px rgba(0,0,0,.6)');
@@ -7721,7 +7721,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '02f7c8c5313c';
+        var VERSION = '50838825ba01';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
