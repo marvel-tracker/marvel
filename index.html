@@ -911,6 +911,12 @@
             writeStored('settings', chatSettings);
             return true;
         };
+        // מטבעות שעוד לא הוצגה עליהם ההודעה הגדולה
+        window.newCoins = function() { return window.myCoins() - (chatSettings.coinsSeen || 0); };
+        window.markCoinsSeen = function(count) {
+            chatSettings = Object.assign({}, chatSettings, { coinsSeen: count });
+            writeStored('settings', chatSettings);
+        };
         window.tourSeen = function() { return !!chatSettings.tourSeen; };
         window.markTourSeen = function() {
             chatSettings = Object.assign({}, chatSettings, { tourSeen: true });
@@ -3732,7 +3738,7 @@
         if (params.get('mode') === 'resetPassword') showResetPage(params.get('oobCode'));
         // קישור הזמנה: זוכרים מי הזמין עד שנכנסים לחשבון
         if (/^[\w-]{1,128}$/.test(params.get('invite') || '') && /^[a-z0-9]{4,20}$/.test(params.get('code') || '')) {
-            try { localStorage.setItem('mcu_invite', JSON.stringify({ by: params.get('invite'), code: params.get('code') })); } catch (_) {}
+            try { localStorage.setItem('mcu_invite', JSON.stringify({ by: params.get('invite'), code: params.get('code'), at: Date.now() })); } catch (_) {}
             history.replaceState(null, '', location.pathname);
         }
 
@@ -4219,9 +4225,12 @@
             // מי שהגיע דרך קישור שולח בקשה למזמין
             let invite = null;
             try { invite = JSON.parse(localStorage.getItem('mcu_invite')); localStorage.removeItem('mcu_invite'); } catch (_) {}
+            // מטבע מגיע רק על חשבון שנוצר אחרי פתיחת הקישור (מרווח קטן להפרשי שעון)
+            const created = Date.parse(activeUser.metadata?.creationTime || '');
+            const newAccount = !!invite && created >= (invite.at || Infinity) - 120000;
             if (invite && invite.by !== me && relation(invite.by) === 'none') {
                 const members = [me, invite.by].sort();
-                setDoc(doc(db, 'friendships', members.join('_')), { members, from: me, status: 'pending', updated: Date.now(), invite: invite.code })
+                setDoc(doc(db, 'friendships', members.join('_')), { members, from: me, status: 'pending', updated: Date.now(), invite: invite.code, newAccount })
                     .then(() => window.showToast('הצטרפת דרך הזמנה. תהיו חברים ברגע שהמזמין יהיה באתר', 'fas fa-user-plus text-green-400'))
                     .catch((error) => console.error(error));
             }
@@ -4233,13 +4242,43 @@
                 accepting.add(id);
                 try {
                     if (f.status === 'pending') await setDoc(doc(db, 'friendships', id), { status: 'accepted', updated: Date.now() }, { merge: true });
-                    if (activeUser?.uid === me && window.addCoin(f.from)) {
-                        window.showToast('חבר הצטרף דרך ההזמנה שלך! קיבלת מטבע 🎉', 'fas fa-coins text-amber-400');
-                        renderPeople();
-                    }
+                    if (activeUser?.uid === me && f.newAccount === true && window.addCoin(f.from)) renderPeople();
                 } catch (error) { console.error(error); }
                 accepting.delete(id);
             }
+            showCoinPopup();
+        }
+        // הודעה גדולה על מטבע חדש. נשארת (גם אחרי רענון) עד שלוחצים על הכפתור
+        function showCoinPopup() {
+            if (!activeUser || !cloudReady || supportBlocked || readSupport()) return;
+            const count = window.newCoins();
+            if (count <= 0 || document.querySelector('#coinPopup, #banScreen, #closedScreen')) return;
+            // באמצע הסיור מחכים שיסתיים
+            if (document.getElementById('siteTour')) { setTimeout(showCoinPopup, 2000); return; }
+            const total = window.myCoins(), me = activeUser.uid;
+            const screen = el('div', 'position:fixed;inset:0;z-index:1000014;background:rgba(0,0,0,.92);display:flex;padding:20px;overflow-y:auto');
+            screen.id = 'coinPopup';
+            screen.dir = 'rtl';
+            screen.setAttribute('role', 'dialog');
+            const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:2px solid #fbbf24;border-radius:22px;padding:28px 22px;color:#fff;box-shadow:0 0 60px rgba(251,191,36,.35)');
+            const coin = el('img', 'width:130px;height:130px;border-radius:50%;border:5px solid #fbbf24;display:block;margin:0 auto');
+            coin.src = document.getElementById('siteLogo').src;
+            coin.alt = 'מטבע';
+            const ok = el('button', 'width:100%;margin-top:22px;padding:14px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:18px', 'הסכמה והמשך');
+            ok.type = 'button';
+            ok.id = 'coinOk';
+            ok.onclick = () => {
+                if (activeUser?.uid === me) window.markCoinsSeen(total);
+                screen.remove();
+                showCoinPopup();
+            };
+            card.append(coin,
+                el('h1', 'font-size:32px;font-weight:900;margin:16px 0 8px', count === 1 ? 'קיבלת מטבע! 🎉' : 'קיבלת ' + count + ' מטבעות! 🎉'),
+                el('p', 'font-size:17px;font-weight:700;color:#cbd5e1;line-height:1.6', (count === 1 ? 'חבר שהזמנת יצר' : 'חברים שהזמנת יצרו') + ' חשבון דרך הקישור שלך. כל הכבוד, ותודה שהגדלת את הקהילה!'),
+                el('p', 'font-size:18px;font-weight:900;color:#fbbf24;margin-top:10px', 'סך המטבעות שלך: ' + total),
+                ok);
+            screen.appendChild(card);
+            document.body.appendChild(screen);
         }
         function inviteLink() {
             return location.origin + location.pathname + '?invite=' + activeUser.uid + '&code=' + window.makeInviteCode();
@@ -4278,7 +4317,7 @@
             copy.onclick = copyInvite;
             buttons.append(send, copy);
             top.style.flexWrap = 'wrap';
-            box.append(top, el('div', 'color:#94a3b8;font-size:13px;font-weight:700;margin-bottom:8px', 'על כל חבר שמצטרף דרך הקישור שלך מקבלים מטבע. רק אתם רואים את המטבעות שלכם.'), buttons);
+            box.append(top, el('div', 'color:#94a3b8;font-size:13px;font-weight:700;margin-bottom:8px', 'מקבלים מטבע על כל חבר שיוצר חשבון חדש דרך הקישור שלך. רק אתם רואים את המטבעות שלכם.'), buttons);
             return box;
         }
         function closeChat() {
@@ -4769,6 +4808,7 @@
             if (stopFriends) { stopFriends(); stopFriends = null; }
             friendships = {};
             friendsLoaded = false;
+            document.getElementById('coinPopup')?.remove();
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
             if (!user) return;
@@ -5550,7 +5590,7 @@
             { title: 'תצוגת טלפון / מחשב', text: 'מחליף את צורת התצוגה של האתר.', find: one('#viewToggle') },
             { title: 'הפרופיל שלי', text: 'שינוי שם ותמונה, הזמן שהייתם באתר, והתנתקות.', find: one('#accountProfileToggle') },
             { title: 'צ׳אט', text: 'שולחים בקשת חברות ומתכתבים עם חברים.', find: one('#chatBtn') },
-            { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שמצטרף דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
+            { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שיוצר חשבון דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
             { title: 'הצעות ובאגים', text: 'יש רעיון או תקלה? שולחים מכאן למנהל.', find: one('#feedbackBtn') },
             { title: 'מרכז עזרה', text: 'שאלה על האתר? לוחצים כאן. אפשר גם להפעיל מכאן את הסיור שוב.', find: one('#helpBtn') }
         ];
@@ -5670,7 +5710,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '3ee51d0511fc';
+        var VERSION = '0e19aa05d61b';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
