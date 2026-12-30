@@ -3892,7 +3892,8 @@
             stack.style.top = Math.max(8, Math.min(lowest, barTop - stack.offsetHeight - 8)) + 'px';
         }
         // ההודעה החדשה נכנסת למעלה והקודמות יורדות. כל אחת נעלמת אחרי 4 שניות
-        function showAnnouncement(message) {
+        function showAnnouncement(message, updated) {
+            const time = updated ? 3000 : 4000;
             let stack = document.getElementById('liveMessages');
             if (!stack) {
                 stack = document.createElement('div');
@@ -3904,17 +3905,22 @@
             const box = document.createElement('div');
             box.className = 'live-message';
             box.setAttribute('role', 'alert');
-            box.textContent = '📢 ' + message;
+            if (updated) box.dataset.updated = '1';
+            box.textContent = updated ? message : '📢 ' + message;
             box.style.cssText = 'flex-shrink:0;box-sizing:border-box;max-width:100%;padding:8px 16px;border-radius:12px;background:#171b26;border:2px solid #e62429;color:#fff;font-size:16px;font-weight:800;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;transition:opacity .3s';
+            if (updated) { box.id = 'updatedBanner'; box.style.background = '#15803d'; box.style.borderColor = '#4ade80'; }
             stack.prepend(box);
             placeAnnouncements(stack);
-            setTimeout(() => { box.style.opacity = '0'; }, 3700);
-            setTimeout(() => { box.remove(); placeAnnouncements(stack); }, 4000);
+            // הדף עוד עשוי לזוז אחרי הטעינה, אז ההודעה נשארת צמודה למקום שלה
+            const keep = setInterval(() => placeAnnouncements(stack), 100);
+            setTimeout(() => { box.style.opacity = '0'; }, time - 300);
+            setTimeout(() => { clearInterval(keep); box.remove(); placeAnnouncements(stack); }, time);
         }
+        window.showUpdatedNotice = () => showAnnouncement('✅ האתר עודכן', true);
         function watchAnnouncement(user) {
             if (stopAnnouncement) { stopAnnouncement(); stopAnnouncement = null; }
             lastAnnouncement = null;
-            document.getElementById('liveMessages')?.remove();
+            document.querySelectorAll('#liveMessages .live-message:not([data-updated])').forEach((box) => box.remove());
             if (!user) return;
             stopAnnouncement = onSnapshot(doc(db, 'shared', 'announcement'), (snapshot) => {
                 const data = snapshot.exists() ? snapshot.data() : {};
@@ -5459,7 +5465,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'c0522ba5d41d';
+        var VERSION = '3ee094abe6d3';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
@@ -5495,14 +5501,12 @@
             localStorage.removeItem('marvelSeenVersion');
         } catch (e) {}
         if (updated) {
-            var banner = document.createElement('div');
-            banner.id = 'updatedBanner';
-            banner.dir = 'rtl';
-            banner.textContent = '✅ האתר עודכן   ✕';
-            banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483600;background:#15803d;color:#fff;font-weight:900;font-size:18px;padding:12px 22px;border-radius:14px;white-space:pre;cursor:pointer';
-            // נשארת על המסך עד שלוחצים עליה, כדי שלא יפספסו אותה
-            banner.onclick = function () { banner.remove(); };
-            document.body.appendChild(banner);
+            // מוצגת במקום של הודעות המנהל, ברגע שהאתר עצמו כבר על המסך
+            var waiting = setInterval(function () {
+                if (!window.showUpdatedNotice || document.documentElement.classList.contains('locked')) return;
+                clearInterval(waiting);
+                window.showUpdatedNotice();
+            }, 200);
         }
         check();
         setInterval(check, 20000);
