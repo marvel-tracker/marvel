@@ -822,6 +822,11 @@
         }
 
         function readLocalData(uid) { return readStored(':' + uid); }
+        function forgetLocalData(uid) {
+            Object.keys(STORAGE_KEYS).forEach(function(name) {
+                try { localStorage.removeItem(STORAGE_KEYS[name] + ':' + uid); } catch(e) {}
+            });
+        }
 
         // נתונים שנשמרו לפני שהיו חשבונות עוברים לחשבון הראשון שמתחבר בדפדפן הזה
         function takeLegacyData() {
@@ -2081,6 +2086,24 @@
             return box;
         }
 
+        function enterControl(u) {
+            var enter = document.createElement('button');
+            enter.type = 'button';
+            enter.className = 'enter-account';
+            enter.textContent = '🔑 כניסה לחשבון';
+            enter.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;background:#1d4ed8;color:#fff;font-size:15px;font-weight:800';
+            enter.onclick = function() {
+                enter.disabled = true;
+                enter.textContent = 'נכנס...';
+                window.enterAccount(u.uid, u.name || u.email).catch(function(error) {
+                    enter.disabled = false;
+                    enter.textContent = '🔑 כניסה לחשבון';
+                    showToast(error.code === 'no-data' ? 'למשתמש הזה עדיין אין נתונים' : 'לא הצליח. בדקו את כללי Firebase (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
+                });
+            };
+            return enter;
+        }
+
         function openUsersModal() {
             if (!isOwner || !isAdminLoggedIn || !window.loadUsers) return;
             var old = document.getElementById('usersModal');
@@ -2139,7 +2162,10 @@
                     row.appendChild(renameControls(u));
                     row.appendChild(view);
                     row.appendChild(history);
-                    if (u.uid !== window.myUid()) row.appendChild(banControls(u, bans[u.uid]));
+                    if (u.uid !== window.myUid()) {
+                        row.appendChild(banControls(u, bans[u.uid]));
+                        row.appendChild(enterControl(u));
+                    }
                     modal.querySelector('#usersList').appendChild(row);
                 });
             }).catch(function(error) {
@@ -3635,8 +3661,9 @@
             } catch (error) { syncProblem(error); }
         }
         function dataChanged() {
-            const uid = activeUser && activeUser.uid;
-            if (!uid) return;
+            // בזמן שהמנהל בתוך חשבון, השינויים נשמרים לחשבון הזה. והמשתמש עצמו לא שומר בינתיים
+            const uid = supportTarget ? supportTarget.uid : activeUser && activeUser.uid;
+            if (!uid || supportBlocked) return;
             if (keepUnsynced) localStorage.setItem(unsyncedKey(uid), '1');
             if (!cloudReady) return;
             clearTimeout(saveTimer);
@@ -4539,6 +4566,122 @@
                 (snapshot) => window.receiveSharedLists(snapshot.exists() ? JSON.parse(snapshot.data().data) : []),
                 (error) => { console.error(error); window.showToast('רשימות המנהל לא נטענו (' + error.code + ')', 'fas fa-exclamation-triangle text-red-400'); });
         }
+        // ===== כניסה של המנהל לחשבון של משתמש (support/{uid}). הצ'אטים והסיסמה לא נגישים =====
+        const SUPPORT_KEY = 'mcu_support', SUPPORT_FRESH = 90000;
+        const supportDoc = (uid) => doc(db, 'support', uid);
+        let supportTarget = null, supportBeat = null, lastBeat = 0;
+        let stopSupport = null, supportTimer = null, supportBlocked = false;
+        function readSupport() {
+            try { return JSON.parse(sessionStorage.getItem(SUPPORT_KEY)); } catch (_) { return null; }
+        }
+        async function beatSupport(uid) {
+            await withTimeout(setDoc(supportDoc(uid), { at: Date.now() }));
+            lastBeat = Date.now();
+        }
+        window.enterAccount = async (uid, name) => {
+            const snapshot = await withTimeout(getDoc(userDoc(uid)));
+            if (!snapshot.exists()) throw { code: 'no-data' };
+            await beatSupport(uid);
+            if (saveTimer) await pushNow(activeUser.uid);
+            // רגע לפני הטעינה, כדי שהמכשיר של המשתמש יספיק לשמור ולהינעל
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            sessionStorage.setItem(SUPPORT_KEY, JSON.stringify({ uid, name }));
+            location.reload();
+        };
+        async function leaveSupport() {
+            const target = readSupport();
+            clearInterval(supportBeat);
+            if (target) {
+                if (saveTimer && supportTarget) await pushNow(target.uid);
+                try { await withTimeout(deleteDoc(supportDoc(target.uid))); } catch (error) { console.error(error); }
+                window.forgetLocalData(target.uid);
+            }
+            sessionStorage.removeItem(SUPPORT_KEY);
+            location.reload();
+        }
+        function showSupportBar(name) {
+            const bar = el('div', 'position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:1500000;display:flex;align-items:center;gap:10px;box-sizing:border-box;width:max-content;max-width:calc(100% - 20px);padding:10px 14px;border-radius:14px;background:#1d4ed8;color:#fff;font-weight:800');
+            bar.id = 'supportBar';
+            bar.dir = 'rtl';
+            const exit = el('button', 'flex-shrink:0;padding:8px 14px;border-radius:10px;background:#fff;color:#1d4ed8;font-weight:900', 'יציאה');
+            exit.type = 'button';
+            exit.id = 'supportExit';
+            exit.onclick = () => { exit.disabled = true; leaveSupport(); };
+            bar.append(el('span', 'min-width:0;overflow-wrap:anywhere', '🔑 אתה בחשבון של ' + name), exit);
+            document.body.appendChild(bar);
+        }
+        async function openSupport(target, number) {
+            showAccountMessage('נכנס לחשבון של ' + target.name + '...', true);
+            let data;
+            try {
+                await beatSupport(target.uid); // רק לאימייל המנהל מותר לכתוב
+                const snapshot = await withTimeout(getDoc(userDoc(target.uid)));
+                data = JSON.parse(snapshot.data().data);
+            } catch (error) { console.error(error); if (number === loadNumber) leaveSupport(); return; }
+            if (number !== loadNumber) return;
+            supportTarget = target;
+            window.showUserData(target.uid, data);
+            cloudReady = true;
+            keepUnsynced = false;
+            window.onDataChanged = dataChanged;
+            gate.style.display = 'none';
+            message.textContent = '';
+            document.getElementById('chatBtn').style.display = 'none';
+            document.getElementById('feedbackBtn').style.display = 'none';
+            window.loadPosters();
+            watchSharedLists();
+            watchSharedMovies();
+            watchRemovedTitles();
+            watchTrailers();
+            showSupportBar(target.name);
+            supportBeat = setInterval(() => {
+                // אם המכשיר ישן, המשתמש כבר חזר לחשבון: טוענים מחדש כדי לא לדרוס את מה שעשה
+                if (Date.now() - lastBeat > SUPPORT_FRESH - 10000) { location.reload(); return; }
+                beatSupport(target.uid).catch((error) => console.error(error));
+            }, 20000);
+        }
+        // הצד של המשתמש: מסך המתנה כל עוד המנהל בתוך החשבון
+        function stopSupportWatch() {
+            if (stopSupport) { stopSupport(); stopSupport = null; }
+            clearInterval(supportTimer);
+            supportBlocked = false;
+            document.getElementById('supportScreen')?.remove();
+        }
+        function showSupportScreen() {
+            const screen = el('div', 'position:fixed;inset:0;z-index:2147481000;display:flex;padding:20px;overflow-y:auto;background:#0b0f19;color:#fff');
+            screen.id = 'supportScreen';
+            screen.dir = 'rtl';
+            const card = el('div', 'margin:auto;width:100%;max-width:400px;box-sizing:border-box;text-align:center;background:#171b26;border:1px solid #334155;border-top:5px solid #1d4ed8;border-radius:20px;padding:30px 22px');
+            const out = el('button', 'width:100%;margin-top:20px;padding:12px;border-radius:10px;background:#262629;border:1px solid #414146;color:#fff;font-weight:800', 'התנתקות');
+            out.type = 'button';
+            out.onclick = () => signOut(auth);
+            card.append(el('div', 'font-size:60px', '🛠️'),
+                el('h1', 'font-size:24px;font-weight:900;margin:8px 0', 'המנהל נמצא כרגע בחשבון שלך'),
+                el('p', 'font-size:17px;font-weight:700;color:#cbd5e1', 'זה לא ייקח הרבה זמן. כדאי לחזור עוד כמה דקות, והחשבון יחכה לך כאן.'), out);
+            screen.appendChild(card);
+            document.body.appendChild(screen);
+            document.activeElement?.blur();
+        }
+        function watchSupport(user) {
+            let stamp = 0;
+            const apply = () => {
+                const active = Math.abs(Date.now() - stamp) < SUPPORT_FRESH;
+                if (active && !supportBlocked) {
+                    if (saveTimer) pushNow(user.uid); // שומרים את מה שנעשה עד עכשיו
+                    supportBlocked = true;
+                    localStorage.removeItem(unsyncedKey(user.uid));
+                    showSupportScreen();
+                } else if (!active && supportBlocked) {
+                    localStorage.removeItem(unsyncedKey(user.uid)); // טוענים את מה שיש בענן
+                    location.reload();
+                }
+            };
+            stopSupport = onSnapshot(supportDoc(user.uid), (snapshot) => {
+                stamp = snapshot.exists() ? snapshot.data().at : 0;
+                apply();
+            }, (error) => console.error(error));
+            supportTimer = setInterval(apply, 5000);
+        }
         onAuthStateChanged(auth, async (user) => {
             if (stopShared) { stopShared(); stopShared = null; }
             window.receiveSharedLists(null);
@@ -4553,6 +4696,7 @@
             window.setOwner(false);
             stopBanWatch();
             stopClosureWatch();
+            stopSupportWatch();
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
@@ -4568,7 +4712,11 @@
             const bar = document.getElementById('accountUserBar');
             gate.style.display = 'flex';
             bar.style.display = 'none';
-            if (!user) { window.showUserData(null, null); renderAvatar(null); return; }
+            if (!user) { sessionStorage.removeItem(SUPPORT_KEY); window.showUserData(null, null); renderAvatar(null); return; }
+
+            const support = readSupport();
+            if (support) { await openSupport(support, number); return; }
+            watchSupport(user);
 
             watchBan(user);
             watchClosure();
@@ -4703,7 +4851,7 @@
     <script id="autoUpdate">
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     (function () {
-        var VERSION = '2c94e2b261ae';
+        var VERSION = 'e791bd300c5d';
         var FROM = 'marvelUpdatedFrom', TRIED = 'marvelUpdateTried';
         function read(key) { try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; } }
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
