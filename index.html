@@ -844,8 +844,28 @@
             return data;
         }
 
+        // רשימה של משתמש יכולה להכיל כל טקסט, והמנהל טוען אותה כשהוא נכנס לחשבון.
+        // לכן מנטרלים תווים שיכולים להפוך לקוד בתוך הדף, ומזהים חייבים להיות "נקיים"
+        function cleanText(text) {
+            return text.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '״').replace(/`/g, "'");
+        }
+        function cleanData(value, name) {
+            if (typeof value === 'string') {
+                if (name === 'id') return Number(value) || 0;
+                var text = cleanText(value);
+                return name === 'key' || name === 'cat' || name === 'cats' ? text.replace(/['\\]/g, '') : text;
+            }
+            if (Array.isArray(value)) return value.map(function(item) {
+                return name === 'watched' ? Number(item) || 0 : cleanData(item, name);
+            });
+            if (!value || typeof value !== 'object') return name === 'id' ? Number(value) || 0 : value;
+            var result = {};
+            Object.keys(value).forEach(function(key) { result[cleanText(key)] = cleanData(value[key], key); });
+            return result;
+        }
+
         function applyData(data) {
-            data = data || {};
+            data = cleanData(data || {});
             moviesData = data.movies || JSON.parse(JSON.stringify(defaultMoviesData));
             watchedMovies = data.watched || [];
             customCategories = data.categories || [];
@@ -5053,7 +5073,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '7aa2fe4cabbe';
+        var VERSION = 'c93cb6d49934';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
