@@ -137,6 +137,8 @@
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
                 <button id="quizBtn" type="button" title="אתגרים יומיים" aria-label="אתגרים יומיים" onclick="window.openDaily()"
                     class="bg-slate-800 border border-slate-700 text-violet-400 hover:border-violet-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-bullseye"></i></button>
+                <button id="giftBtn" type="button" title="מתנה יומית" aria-label="מתנה יומית" onclick="window.openGift()"
+                    class="bg-slate-800 border border-slate-700 text-pink-400 hover:border-pink-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-gift"></i></button>
                 <button id="shopBtn" type="button" title="חנות" aria-label="חנות" onclick="window.openShop()"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-store"></i></button>
                 <button id="chatBtn" type="button" title="צ'אט" aria-label="צ'אט" style="position:relative"
@@ -1450,6 +1452,16 @@
         window.winDaily = function(coins, name) {
             chatSettings = Object.assign({}, chatSettings, { dailyCoins: (chatSettings.dailyCoins || 0) + coins, dailyLast: name });
             writeStored('settings', chatSettings);
+        };
+        window.takeDailyGift = function() {
+            var state = window.dailyState('gift');
+            if (state && Date.now() < state.at + 86400000) return false;
+            state = window.newDaily('gift');
+            state.at = Date.now();
+            window.saveDaily('gift', state);
+            chatSettings = Object.assign({}, chatSettings, { dailyCoins: (chatSettings.dailyCoins || 0) + 1, dailySeen: (chatSettings.dailySeen || 0) + 1 });
+            writeStored('settings', chatSettings);
+            return true;
         };
         window.newDailyCoins = function() { return Math.max(0, (chatSettings.dailyCoins || 0) - (chatSettings.dailySeen || 0)); };
         window.dailyLast = function() { return chatSettings.dailyLast || ''; };
@@ -6432,33 +6444,66 @@
             }, 2100);
         }
 
-        // הודעה גדולה: גלויה מגולגלת בסגנון סרט קולנוע, שנפתחת
+        // הודעה גדולה: מגילה בסגנון קולנוע, עם חותם שנשבר, גלילה שנפתחת וניצוצות
         window.showBigAnnouncement = function (message) {
             document.getElementById('bigAnnounce')?.remove();
-            var screen = screenNode('bigAnnounce', 2000001, 'background:rgba(0,0,0,.9)');
-            var wrap = make('div', 'margin:auto;width:100%;max-width:440px');
-            function roll() { return make('div', 'position:relative;z-index:2;height:26px;margin:0 -6px;border-radius:13px;background:linear-gradient(#f6e2b3,#c79a4b 55%,#7a5520);box-shadow:0 6px 14px rgba(0,0,0,.55)'); }
-            function film() { return make('div', 'height:22px;background:#0b0b0d repeating-linear-gradient(90deg,transparent 0 8px,#f8ecd0 8px 20px,transparent 20px 28px) 0 6px/28px 10px repeat-x'); }
-            var paper = make('div', 'overflow:hidden;margin:-6px 8px;background:linear-gradient(90deg,#e8d3a2,#fff6de 12%,#fff6de 88%,#e8d3a2);color:#3b1d0a;text-align:center');
+            var screen = screenNode('bigAnnounce', 2000001, 'background:radial-gradient(circle at 50% 45%,#3a1420 0,#0b0710 55%,#000 100%)');
+            var rays = make('div', 'position:fixed;left:50%;top:50%;width:160vmax;height:160vmax;margin:-80vmax 0 0 -80vmax;pointer-events:none;opacity:.5;background:repeating-conic-gradient(rgba(251,191,36,.16) 0 7deg,transparent 7deg 20deg);-webkit-mask:radial-gradient(circle,#000 0,transparent 62%);mask:radial-gradient(circle,#000 0,transparent 62%)');
+            var wrap = make('div', 'position:relative;z-index:1;margin:auto;width:100%;max-width:440px;flex-shrink:0');
+            function roll() {
+                var rod = make('div', 'position:relative;z-index:2;height:30px;margin:0 8px;border-radius:8px;background:linear-gradient(#fff3cf,#e9c77d 28%,#b9853a 62%,#6b4516);box-shadow:0 8px 18px rgba(0,0,0,.6),inset 0 -3px 6px rgba(80,45,10,.5)');
+                ['left', 'right'].forEach(function (side) { rod.appendChild(make('span', 'position:absolute;top:-3px;' + side + ':-12px;width:22px;height:36px;border-radius:8px;background:radial-gradient(circle at 35% 30%,#fff1b8,#d4a017 45%,#7c5a0a);box-shadow:0 4px 8px rgba(0,0,0,.5)')); });
+                return rod;
+            }
+            function film() { return make('div', 'height:20px;border-radius:3px;background:#141114 repeating-linear-gradient(90deg,transparent 0 7px,#f3dfb0 7px 17px,transparent 17px 24px) 0 5px/24px 10px repeat-x'); }
+            var paper = make('div', 'overflow:hidden;margin:-7px 18px;color:#3b1d0a;text-align:center;background:radial-gradient(ellipse at center,#fffaea 0,#fbeec9 55%,#ddc08a 100%);box-shadow:0 20px 50px rgba(0,0,0,.6)');
             paper.id = 'bigPaper';
-            var inside = make('div', 'padding:6px 0');
-            var content = make('div', 'padding:18px 20px');
+            var inside = make('div', 'padding:14px 12px');
+            var content = make('div', 'margin:10px 0;padding:18px 14px;border:2px solid #a9772c;outline:1px solid #a9772c;outline-offset:4px;border-radius:6px');
+            var icon = make('div', 'font-size:52px;line-height:1', '🎬');
+            var heading = make('h2', 'font-size:30px;font-weight:900;margin:8px 0 2px;letter-spacing:2px;color:#8f1014', 'הודעה');
+            var divider = make('div', 'color:#a9772c;font-size:15px;letter-spacing:8px;margin-bottom:12px', '★★★');
+            var text = make('p', 'font-size:21px;font-weight:800;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere', message);
+            text.id = 'bigText';
             var ok = bigButton('bigOk', 'הסכמה והמשך');
-            content.append(
-                make('div', 'font-size:46px;line-height:1', '🎬'),
-                make('h2', 'font-size:23px;font-weight:900;margin:8px 0 14px', 'הודעה מיוחדת'),
-                make('p', 'font-size:20px;font-weight:800;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere', message),
-                ok);
-            content.children[2].id = 'bigText';
+            content.append(icon, heading, divider, text, ok);
             inside.append(film(), content, film());
             paper.appendChild(inside);
-            wrap.append(roll(), paper, roll());
-            screen.appendChild(wrap);
+            var seal = make('div', 'position:absolute;z-index:3;left:50%;top:0;width:74px;height:74px;margin:-14px 0 0 -37px;pointer-events:none;opacity:0');
+            ['inset(0 50% 0 0)', 'inset(0 0 0 50%)'].forEach(function (half) {
+                seal.appendChild(make('div', 'position:absolute;inset:0;border-radius:50%;clip-path:' + half + ';display:flex;align-items:center;justify-content:center;font-size:32px;color:#ffe9a8;background:radial-gradient(circle at 35% 30%,#ff6b6f,#c4161c 50%,#6d0a0d);border:4px double #ffb4b6;box-shadow:0 6px 14px rgba(0,0,0,.6)', '★'));
+            });
+            wrap.append(roll(), paper, roll(), seal);
+            screen.append(rays, wrap);
             document.body.appendChild(screen);
             ok.onclick = function () { screen.remove(); };
-            // קודם רואים את הגלגול סגור, ואז הוא נפתח
-            play(wrap, [{ transform: 'translateY(-60vh) rotate(-14deg)', opacity: 0 }, { transform: 'translateY(12px) rotate(3deg)', opacity: 1, offset: .8 }, { transform: 'none' }], { duration: 700, easing: 'ease-out' });
-            play(paper, [{ maxHeight: '0px' }, { maxHeight: paper.scrollHeight + 'px' }], { duration: 1100, delay: 900, easing: 'cubic-bezier(.3,.7,.3,1)' });
+            if (still()) return;
+            play(screen, [{ opacity: 0 }, { opacity: 1 }], { duration: 350 });
+            rays.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 30000, iterations: Infinity });
+            // 1. המגילה הסגורה עפה פנימה
+            play(wrap, [{ transform: 'translateY(-65vh) rotate(-200deg) scale(.3)', opacity: 0 }, { transform: 'translateY(22px) rotate(8deg) scale(1.06)', opacity: 1, offset: .72 }, { transform: 'translateY(-8px) rotate(-3deg)', offset: .88 }, { transform: 'none' }], { duration: 1000, easing: 'ease-out' });
+            // 2. החותם רועד ונשבר לשניים
+            seal.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: 'rotate(-12deg) scale(1.15)' }, { opacity: 1, transform: 'rotate(12deg) scale(1.25)' }, { opacity: 1, transform: 'scale(1.35)' }], { duration: 1500, fill: 'backwards' });
+            Array.prototype.forEach.call(seal.children, function (half, i) {
+                var way = i ? 1 : -1;
+                half.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + way * 110 + 'px,140px) rotate(' + way * 130 + 'deg)', opacity: 0 }], { duration: 800, delay: 1500, fill: 'both', easing: 'ease-in' });
+            });
+            seal.style.opacity = '0';
+            seal.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 800, delay: 1500 });
+            // 3. הגלילה נפתחת
+            play(paper, [{ maxHeight: '0px' }, { maxHeight: paper.scrollHeight + 'px' }], { duration: 1300, delay: 1600, easing: 'cubic-bezier(.45,.05,.2,1)' });
+            // 4. התוכן מופיע שורה אחרי שורה
+            [icon, heading, divider, text, ok].forEach(function (node, i) {
+                play(node, [{ opacity: 0, transform: 'translateY(16px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 2400 + i * 220, easing: 'ease-out' });
+            });
+            // 5. ניצוצות זהב
+            var colors = ['#fbbf24', '#fde68a', '#e62429', '#ffffff'];
+            for (var n = 0; n < 46; n++) {
+                var bit = make('span', 'position:fixed;left:50%;top:50%;width:' + (5 + n % 4 * 2) + 'px;height:' + (5 + n % 3 * 3) + 'px;border-radius:' + (n % 2 ? '50%' : '2px') + ';background:' + colors[n % 4] + ';pointer-events:none;z-index:2;opacity:0');
+                screen.appendChild(bit);
+                var angle = n / 46 * Math.PI * 2, far = 130 + Math.random() * 220;
+                bit.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + Math.cos(angle) * far + 'px,' + Math.sin(angle) * far + 'px) rotate(300deg)', opacity: 1, offset: .6 }, { transform: 'translate(' + Math.cos(angle) * far * 1.1 + 'px,' + (Math.sin(angle) * far + 110) + 'px) rotate(520deg)', opacity: 0 }], { duration: 1500 + Math.random() * 700, delay: 2500, easing: 'cubic-bezier(.15,.7,.4,1)' });
+            }
         };
         window.closeOverlays = function () {
             document.getElementById('firstEntry')?.remove();
@@ -6474,7 +6519,7 @@
         /* שורה עליונה דקה ומסודרת: כל כפתור בשורה אחת */
         header button, header span { white-space:nowrap; }
         header button { flex-shrink:0; }
-        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #accessBtn, #usersBtn, #quizBtn, #shopBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
+        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #accessBtn, #usersBtn, #quizBtn, #giftBtn, #shopBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
         #feedbackBtn { display:inline-flex; align-items:center; gap:10px; }
         @media (max-width:1279px) {
             header span.md\:inline, header span.sm\:inline { display:none !important; }
@@ -6492,6 +6537,10 @@
             #addMovieModal .grid-cols-2 { grid-template-columns:1fr; }
             #addModalHeaderTitle { padding-left:30px; font-size:18px; }
             header > div { height:auto !important; flex-wrap:wrap; justify-content:center !important; padding-top:10px; padding-bottom:10px; }
+        }
+        /* בטלפון צר החיפוש בשורה משלו, כדי שהכפתורים יהיו יחד בשורה אחת */
+        @media (max-width:380px) {
+            header > div > div:last-child > div:first-child { flex-basis:100%; max-width:300px; }
         }
     </style>
     <style>
@@ -6641,6 +6690,7 @@
         // ===== הצ'אט של מרכז העזרה =====
         var FAQ = [
             { q: 'איך עובדים החנות והמטבעות?', k: ['חנות', 'מטבע', 'מטבעות', 'לקנות', 'להזמין'], a: 'בכפתור 🛒 קונים במטבעות מסגרות, תארים, צבע לשם, רקע ואפקט לפרופיל. מקבלים מטבע על כל חבר שיוצר חשבון דרך הקישור שלכם (בתחתית הצ׳אט).' },
+            { q: 'מה זה מתנה יומית?', k: ['מתנה יומית', 'מתנה'], a: 'בכפתור 🎁 אפשר לפתוח מתנה פעם ב-24 שעות ולקבל מטבע אחד.' },
             { q: 'מה זה אתגרים יומיים?', k: ['אתגר', 'אתגרים', 'חידון', 'טריוויה', 'שאלות יומיות', 'גלגל'], a: 'בכפתור 🎯 יש כמה אתגרים: חידון, סדר את הציר, נחש את הסרט, נחש את הדמות, חידון מהירות וגלגל המזל. מנצחים ומקבלים מטבע, וכל אתגר נפתח שוב 24 שעות אחרי שמסיימים אותו.' },
             { q: 'איך מסמנים שצפיתי?', k: ['צפיתי', 'נצפה', 'לסמן', 'מסמנים', 'סימון', 'ראיתי'], a: 'לוחצים על העיגול שבפינת התמונה של הסרט. לחיצה נוספת מבטלת את הסימון. פס ההתקדמות למעלה מתעדכן לבד.' },
             { q: 'איך מדרגים סרט?', k: ['דירוג', 'לדרג', 'מדרג', 'ציון', 'דירגתי'], a: 'לוחצים על הסרט, כותבים בתיבת הדירוג מספר בין 1 ל-10 (אפשר גם 8.5) ולוחצים "שמירה". את כל הדירוגים רואים בלשונית "הדירוגים שלי".' },
@@ -6966,7 +7016,7 @@
             emoji: { icon: '😀', name: 'נחש את הסרט', info: '5 סרטים באימוג׳ים' },
             mystery: { icon: '🕵️', name: 'נחש את הדמות', info: '3 דמויות לפי רמזים' },
             speed: { icon: '⚡', name: 'חידון מהירות', info: 'מה יצא קודם? 10 נכונות בדקה' },
-            wheel: { icon: '🎡', name: 'גלגל המזל', info: 'סיבוב אחד, אולי יוצא מטבע' }
+            wheel: { icon: '🎡', name: 'גלגל המזל', info: 'סיבוב אחד, עד 5 מטבעות' }
         };
         function seeded(seed) { var n = (seed % 2147483646) + 1; return function (limit) { n = n * 48271 % 2147483647; return Math.floor(n / 2147483647 * limit); }; }
         function shuffled(list, random) { var copy = list.slice(); for (var i = copy.length - 1; i > 0; i--) { var j = random(i + 1), t = copy[i]; copy[i] = copy[j]; copy[j] = t; } return copy; }
@@ -7000,6 +7050,7 @@
         window.dailyNames = function () {
             var names = {};
             Object.keys(DAILY).forEach(function (id) { names[id] = DAILY[id].icon + ' ' + DAILY[id].name; });
+            names.gift = '🎁 מתנה יומית';
             return names;
         };
         window.openDaily = function () {
@@ -7031,6 +7082,119 @@
                 setTimeout(tick, 1000);
             })();
         };
+        // ===== מתנה יומית: קופסה שנפתחת, מטבע שיוצא ומסתובב, ובגב שלו ההודעה =====
+        window.openGift = function () {
+            if (!window.quizState()) return;
+            var view = popup('giftDaily', '🎁 מתנה יומית'), body = view.body;
+            var still = !document.body.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            function play(node, frames, options) { if (!still) node.animate(frames, Object.assign({ fill: 'backwards' }, options)); }
+            var stage = make('div', 'position:relative;height:300px;perspective:900px');
+            var glow = make('div', 'position:absolute;left:50%;top:44%;width:280px;height:280px;margin:-140px 0 0 -140px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.55),rgba(251,191,36,0) 68%);opacity:0');
+            var box = make('div', 'position:absolute;left:50%;bottom:6px;width:180px;height:135px;margin-left:-90px');
+            var base = make('div', 'position:absolute;left:10px;right:10px;bottom:0;height:95px;border-radius:6px 6px 14px 14px;background:linear-gradient(90deg,#9d174d,#ec4899 45%,#9d174d);box-shadow:0 14px 30px rgba(0,0,0,.6)');
+            base.appendChild(make('div', 'position:absolute;top:0;bottom:0;left:50%;width:26px;margin-left:-13px;background:linear-gradient(90deg,#d4a017,#fde68a,#d4a017)'));
+            var lid = make('div', 'position:absolute;left:0;right:0;top:12px;height:30px;border-radius:8px;background:linear-gradient(#f472b6,#be185d);box-shadow:0 4px 10px rgba(0,0,0,.4);z-index:2');
+            lid.appendChild(make('div', 'position:absolute;left:50%;top:-30px;transform:translateX(-50%);font-size:34px', '🎀'));
+            box.append(base, lid);
+            stage.append(glow, box);
+            var note = make('p', 'min-height:26px;margin-top:10px;font-weight:800;color:#cbd5e1');
+            body.append(stage, note);
+
+            var state = window.dailyState('gift'), locked = state && Date.now() < state.at + DAY;
+            function countdown(at) {
+                var clock = make('div', 'font-size:34px;font-weight:900;color:#fbbf24;direction:ltr;font-variant-numeric:tabular-nums');
+                clock.id = 'giftTimer';
+                body.append(make('div', 'margin-top:6px;color:#94a3b8;font-weight:800;font-size:14px', '⏳ המתנה הבאה בעוד'), clock);
+                (function tick() { if (!view.modal.isConnected) return; var left = at + DAY - Date.now(); clock.textContent = clockText(left); if (left > 0) setTimeout(tick, 1000); else { view.modal.remove(); window.openGift(); } })();
+            }
+            if (locked) {
+                note.textContent = 'את המתנה של היום כבר פתחתם. מחר מחכה מטבע נוסף!';
+                countdown(state.at);
+                return;
+            }
+            var open = button('לפתוח את המתנה', 'width:100%;margin-top:10px;padding:15px;border-radius:14px;background:#db2777;color:#fff;font-weight:900;font-size:19px', function () {
+                if (!window.takeDailyGift()) return;
+                open.remove();
+                note.textContent = '';
+                // הקופסה רועדת, המכסה עף והמטבע עולה
+                var flown = 'translate(115px,30px) rotate(48deg)';
+                lid.style.transform = flown;
+                lid.style.opacity = '0';
+                play(box, [{ transform: 'rotate(0)' }, { transform: 'rotate(-7deg)' }, { transform: 'rotate(7deg)' }, { transform: 'rotate(-9deg)' }, { transform: 'rotate(9deg)' }, { transform: 'rotate(0) scale(1.08)' }, { transform: 'none' }], { duration: 800 });
+                play(lid, [{ transform: 'none', opacity: 1 }, { transform: 'translate(0,-90px) rotate(-14deg)', opacity: 1, offset: .5 }, { transform: flown, opacity: 0 }], { duration: 800, delay: 800, easing: 'ease-out' });
+                glow.style.opacity = '1';
+                play(glow, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 900, delay: 900 });
+                var coin = make('div', 'position:absolute;left:50%;top:6px;width:200px;height:200px;margin-left:-100px;transform-style:preserve-3d;transform:rotateY(180deg);z-index:3');
+                coin.id = 'giftCoin';
+                var side = 'position:absolute;inset:0;box-sizing:border-box;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 34% 28%,#fff7c2,#fbbf24 48%,#a16207);border:8px solid #f59e0b;box-shadow:inset 0 0 0 4px #fde68a,0 16px 34px rgba(0,0,0,.55)';
+                var front = make('div', side);
+                front.appendChild(window.coinIcon(130));
+                var back = make('div', side + ';transform:rotateY(180deg);color:#451a03;padding:18px;text-align:center');
+                back.id = 'giftBack';
+                back.append(make('div', 'font-size:30px;line-height:1', '🎁'), make('div', 'font-size:19px;font-weight:900;line-height:1.25;margin:6px 0', 'הפתעה יומית בשבילכם'), make('div', 'font-size:15px;font-weight:800;line-height:1.3', 'מטבע אחד נוסף לאוסף!'));
+                coin.append(front, back);
+                stage.appendChild(coin);
+                play(coin, [
+                    { transform: 'translateY(190px) scale(.1) rotateY(0deg)', opacity: 0 },
+                    { transform: 'translateY(110px) scale(.45) rotateY(360deg)', opacity: 1, offset: .18 },
+                    { transform: 'translateY(-18px) scale(1.08) rotateY(1080deg)', offset: .62 },
+                    { transform: 'translateY(0) scale(1) rotateY(1440deg)', offset: .76 },
+                    { transform: 'translateY(0) scale(1) rotateY(1980deg)' }
+                ], { duration: 3200, delay: 1100, easing: 'cubic-bezier(.25,.6,.3,1)' });
+                setTimeout(function () {
+                    if (!view.modal.isConnected) return;
+                    note.textContent = 'יש לכם ' + window.myCoins() + ' מטבעות';
+                    countdown(window.dailyState('gift').at);
+                }, still ? 0 : 4300);
+            });
+            open.id = 'giftOpen';
+            body.appendChild(open);
+        };
+
+        // ===== גלגל המזל: 5 פרסים, כל פלח בגודל הסיכוי שלו =====
+        var PRIZES = [
+            { coins: 0, chance: 35, color: '#475569', label: 'כלום' },
+            { coins: 1, chance: 35, color: '#2563eb', label: 'מטבע 1' },
+            { coins: 2, chance: 18, color: '#16a34a', label: '2 מטבעות' },
+            { coins: 3, chance: 9, color: '#9333ea', label: '3 מטבעות' },
+            { coins: 5, chance: 3, color: '#d97706', label: '5 מטבעות' }
+        ];
+        function svg(tag, attrs, text) {
+            var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+            if (text !== undefined) node.textContent = text;
+            return node;
+        }
+        function buildWheel() {
+            var holder = make('div', 'position:relative;width:min(270px,100%);margin:0 auto');
+            var disc = svg('svg', { viewBox: '-105 -105 210 210', id: 'wheelDisc' });
+            disc.style.cssText = 'display:block;width:100%';
+            function point(deg, r) { var a = (deg - 90) * Math.PI / 180; return (Math.cos(a) * r).toFixed(2) + ' ' + (Math.sin(a) * r).toFixed(2); }
+            var from = 0;
+            PRIZES.forEach(function (prize) {
+                var size = prize.chance * 3.6, to = from + size, middle = from + size / 2;
+                prize.from = from;
+                prize.size = size;
+                disc.appendChild(svg('path', { d: 'M0 0 L' + point(from, 100) + ' A100 100 0 ' + (size > 180 ? 1 : 0) + ' 1 ' + point(to, 100) + ' Z', fill: prize.color, stroke: '#fde68a', 'stroke-width': 1.5 }));
+                disc.appendChild(svg('text', { x: 0, y: -74, fill: '#fff', 'font-size': size < 20 ? 11 : 20, 'font-weight': 900, 'text-anchor': 'middle', 'dominant-baseline': 'middle', transform: 'rotate(' + middle + ')' }, prize.coins ? String(prize.coins) : '✖'));
+                from = to;
+            });
+            disc.appendChild(svg('circle', { r: 101.5, fill: 'none', stroke: '#f59e0b', 'stroke-width': 6 }));
+            for (var i = 0; i < 16; i++) { var xy = point(i * 22.5, 101.5).split(' '); disc.appendChild(svg('circle', { cx: xy[0], cy: xy[1], r: 2.2, fill: '#fffbeb' })); }
+            disc.appendChild(svg('circle', { r: 17, fill: '#e62429', stroke: '#fde68a', 'stroke-width': 4 }));
+            var pointer = make('div', 'position:absolute;left:50%;top:-6px;margin-left:-14px;width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-top:28px solid #fff;filter:drop-shadow(0 3px 3px rgba(0,0,0,.7))');
+            holder.append(disc, pointer);
+            var list = make('div', 'margin-top:12px');
+            PRIZES.forEach(function (prize) {
+                var row = make('div', 'display:flex;align-items:center;gap:8px;padding:3px 6px;font-weight:800;font-size:14px');
+                var dot = make('span', 'width:14px;height:14px;border-radius:4px;flex-shrink:0;background:' + prize.color);
+                row.className = 'wheel-prize';
+                row.append(dot, make('span', 'flex:1;text-align:right', prize.label), make('span', 'color:#fbbf24', prize.chance + '%'));
+                list.appendChild(row);
+            });
+            return { holder: holder, disc: disc, list: list };
+        }
+
         function openChallenge(id) {
             var info = DAILY[id], view = popup('challengeModal', info.icon + ' ' + info.name), body = view.body;
             var back = button('→ כל האתגרים', 'width:100%;margin-top:12px;padding:11px;border-radius:10px;background:#334155;color:#fff;font-weight:800', function () { view.modal.remove(); window.openDaily(); });
@@ -7168,24 +7332,34 @@
             }
             if (id === 'wheel') {
                 title('סיבוב אחד ביום', 'בהצלחה!');
-                var wheel = make('div', 'font-size:110px;line-height:1.2', '🎡');
-                body.appendChild(wheel);
-                next('לסובב', function () {
-                    body.lastChild.disabled = true;
-                    var roll = Math.random(), coins = roll < .6 ? 0 : roll < .92 ? 1 : 2;
+                var wheel = buildWheel();
+                body.appendChild(wheel.holder);
+                next('לסובב את הגלגל', function () {
+                    body.querySelector('#challengeNext').disabled = true;
+                    var roll = Math.random() * 100, sum = 0;
+                    var prize = PRIZES.filter(function (p) { sum += p.chance; return roll < sum && roll >= sum - p.chance; })[0] || PRIZES[0];
+                    var coins = prize.coins;
                     // התוצאה נשמרת לפני האנימציה
                     state.at = Date.now();
                     state.coins = coins;
-                    state.result = coins ? 'זכיתם ב-' + (coins === 1 ? 'מטבע אחד' : coins + ' מטבעות') : 'הפעם לא יצא כלום';
+                    state.result = coins ? (coins === 1 ? 'זכיתם במטבע אחד' : 'זכיתם ב-' + coins + ' מטבעות') : 'הפעם לא יצא כלום';
                     save();
                     if (coins) window.winDaily(coins, info.name);
                     var done = function () {
-                        if (coins && window.showCoinPopup) { view.modal.remove(); window.showCoinPopup(); }
-                        else if (view.modal.isConnected) ending();
+                        if (!view.modal.isConnected) { if (coins && window.showCoinPopup) window.showCoinPopup(); return; }
+                        body.querySelector('#challengeNext').textContent = state.result;
+                        setTimeout(function () {
+                            if (coins && window.showCoinPopup) { view.modal.remove(); window.showCoinPopup(); }
+                            else if (view.modal.isConnected) ending();
+                        }, 1200);
                     };
-                    if (!wheel.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
-                    wheel.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(1800deg)' }], { duration: 2500, easing: 'cubic-bezier(.2,.7,.2,1)' }).onfinish = done;
+                    // הגלגל נעצר כשהמחוג בתוך הפלח שזכו בו
+                    var stop = 2160 - (prize.from + prize.size * (.15 + Math.random() * .7));
+                    wheel.disc.style.transform = 'rotate(' + stop + 'deg)';
+                    if (!wheel.disc.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+                    wheel.disc.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(' + stop + 'deg)' }], { duration: 5000, easing: 'cubic-bezier(.12,.75,.12,1)' }).onfinish = done;
                 });
+                body.appendChild(wheel.list);
             }
         }
         var SITE_ACTION = /לסמן|מסמנ|סימון|לדרג|מדרג|דירוג|רשימה חדשה|רשימה משלי|סיסמ|צאט|צ׳אט|צ'אט|התנתק|תמונת|באג|תקלה|חנות|מטבע|חידון|אתגר|גלגל|לחפש|מחפש|טריילר|להזמין/;
@@ -7415,6 +7589,7 @@
             { title: 'חנות 🛒', text: 'במטבעות קונים מסגרות, תארים, צבע לשם ורקע לאתר. ככל שהפריט נדיר יותר, הוא יקר יותר.', find: one('#shopBtn') },
             { title: 'בתוך החנות', text: 'כאן בוחרים קטגוריה: מסגרות, תארים, צבע לשם, רקע, ואפקט שמופיע כשמישהו צופה בפרופיל שלכם.', find: one('#shopTabs'), shop: true },
             { title: 'אתגרים יומיים 🎯', text: 'כאן יש חידון ועוד משחקים. מנצחים ומקבלים מטבע, וכל אתגר נפתח שוב אחרי 24 שעות.', find: one('#quizBtn') },
+            { title: 'מתנה יומית 🎁', text: 'פעם ב-24 שעות אפשר לפתוח כאן מתנה ולקבל מטבע.', find: one('#giftBtn') },
             { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
             { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
             { title: 'התקדמות צפייה', text: 'כאן רואים כמה צפיתם מתוך הרשימה שאתם נמצאים בה.', find: one('#progressBox') },
@@ -7546,7 +7721,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '50e1c950f4d8';
+        var VERSION = '02f7c8c5313c';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
