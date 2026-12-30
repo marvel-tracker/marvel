@@ -1393,13 +1393,16 @@
             writeStored('settings', chatSettings);
         };
         // החידון היומי: מה כבר ענו היום, ומטבע על יום מושלם (פעם אחת ביום)
+        var QUIZ_LENGTH = 7;
         window.quizState = function() {
             if (!currentUid) return null;
             var quiz = chatSettings.quiz || {};
-            return { day: quiz.day || '', picks: quiz.picks || [], won: quiz.won || '' };
+            return { day: quiz.day || '', picks: quiz.picks || [], won: quiz.won || '', at: quiz.at || 0 };
         };
         window.saveQuiz = function(day, picks, win) {
-            var before = window.quizState(), changes = { quiz: { day: day, picks: picks, won: before.won } };
+            var before = window.quizState(), changes = { quiz: { day: day, picks: picks, won: before.won, at: 0 } };
+            // שעת הסיום: ממנה נספרות 24 השעות עד החידון הבא
+            if (picks.length >= QUIZ_LENGTH) changes.quiz.at = before.day === day && before.at ? before.at : Date.now();
             if (win && before.won !== day) { changes.quiz.won = day; changes.quizCoins = (chatSettings.quizCoins || 0) + 1; }
             chatSettings = Object.assign({}, chatSettings, changes);
             writeStored('settings', chatSettings);
@@ -6221,7 +6224,7 @@
         // ===== הצ'אט של מרכז העזרה =====
         var FAQ = [
             { q: 'איך עובדים החנות והמטבעות?', k: ['חנות', 'מטבע', 'מטבעות', 'לקנות', 'להזמין'], a: 'בכפתור 🛒 קונים במטבעות מסגרות, תארים, צבע לשם, רקע ואפקט לפרופיל. מקבלים מטבע על כל חבר שיוצר חשבון דרך הקישור שלכם (בתחתית הצ׳אט).' },
-            { q: 'איך עובד החידון היומי?', k: ['חידון', 'טריוויה', 'שאלות יומיות'], a: 'בכפתור 🧠 יש כל יום 7 שאלות קשות על מארוול, עם ניסיון אחד. אם עונים נכון על כולן מקבלים מטבע.' },
+            { q: 'איך עובד החידון היומי?', k: ['חידון', 'טריוויה', 'שאלות יומיות'], a: 'בכפתור 🧠 יש 7 שאלות קשות על מארוול, עם ניסיון אחד. חידון חדש נפתח 24 שעות אחרי שמסיימים. אם עונים נכון על כולן מקבלים מטבע.' },
             { q: 'איך מסמנים שצפיתי?', k: ['צפיתי', 'נצפה', 'לסמן', 'מסמנים', 'סימון', 'ראיתי'], a: 'לוחצים על העיגול שבפינת התמונה של הסרט. לחיצה נוספת מבטלת את הסימון. פס ההתקדמות למעלה מתעדכן לבד.' },
             { q: 'איך מדרגים סרט?', k: ['דירוג', 'לדרג', 'מדרג', 'ציון', 'דירגתי'], a: 'לוחצים על הסרט, כותבים בתיבת הדירוג מספר בין 1 ל-10 (אפשר גם 8.5) ולוחצים "שמירה". את כל הדירוגים רואים בלשונית "הדירוגים שלי".' },
             { q: 'איך יוצרים רשימה משלי?', k: ['רשימה', 'רשימות', 'קטגוריה'], a: 'לוחצים "רשימה חדשה" ליד הלשוניות. בתוך הרשימה אפשר להוסיף אליה סרטים, וב"ניהול רשימות" אפשר לשנות שם או למחוק רשימה שלך.' },
@@ -6449,13 +6452,19 @@
             'מה שמו האמיתי של "הדבר" מארבעת המופלאים?|בן גרים|ריד ריצ׳ארדס|ג׳וני סטורם|לוק קייג׳',
             'מי מחליף את ראש הצוות כשסטיב מזדקן ונותן את המגן?|סם וילסון|באקי בארנס|ג׳ון ווקר|קלינט ברטון'
         ];
-        var QUIZ_SIZE = 7;
+        var QUIZ_SIZE = 7, DAY = 24 * 60 * 60 * 1000;
         window.openQuiz = function() {
             if (!window.quizState()) return;
             document.getElementById('quizModal')?.remove();
-            var day = today() + '#7', number = Math.round(Date.parse(today()) / 86400000);
-            var state = window.quizState();
-            var picks = state.day === day ? state.picks.slice() : [];
+            var state = window.quizState(), fresh = today() + '#7';
+            var done = state.picks.length >= QUIZ_SIZE;
+            // חידון שהסתיים בלי שעת סיום (מהגרסה הקודמת): הטיימר מתחיל עכשיו
+            if (done && !state.at && state.day === fresh) { window.saveQuiz(state.day, state.picks, false); state = window.quizState(); }
+            var waiting = done && Date.now() < state.at + DAY;
+            // חידון שלא הסתיים ממשיכים. חדש נפתח רק כשנגמר הטיימר
+            var keep = waiting || (!done && state.picks.length > 0 && /#7$/.test(state.day));
+            var day = keep ? state.day : fresh, number = Math.round(Date.parse(day.slice(0, 10)) / 86400000);
+            var picks = keep ? state.picks.slice() : [];
             var questions = Array.from({ length: QUIZ_SIZE }, function (unused, i) {
                 var index = (number * QUIZ_SIZE + i) % QUIZ.length, parts = QUIZ[index].split('|');
                 var answers = parts.slice(1), shift = (number + index * 7 + i) % answers.length;
@@ -6481,8 +6490,21 @@
                 body.replaceChildren(
                     make('div', 'font-size:54px', won ? '🎉' : '💪'),
                     make('div', 'font-size:24px;font-weight:900;margin:8px 0', won ? 'כל הכבוד! קיבלתם מטבע' : 'עניתם נכון על ' + score() + ' מתוך ' + QUIZ_SIZE),
-                    make('p', 'color:#cbd5e1;font-weight:700;line-height:1.6', won ? 'מחר מחכות 7 שאלות חדשות.' : 'מטבע מקבלים כשעונים נכון על כולן. מחר יש הזדמנות חדשה!'));
+                    make('p', 'color:#cbd5e1;font-weight:700;line-height:1.6', won ? '7 שאלות חדשות מחכות כשהטיימר נגמר.' : 'מטבע מקבלים כשעונים נכון על כולן. כשהטיימר נגמר יש הזדמנות חדשה!'));
+                countdown();
                 if (won) { var coin = window.coinIcon(64); coin.style.display = 'block'; coin.style.margin = '14px auto 0'; body.appendChild(coin); }
+            }
+            function countdown() {
+                var end = window.quizState().at + DAY;
+                var clock = make('div', 'font-size:40px;font-weight:900;color:#fbbf24;direction:ltr;font-variant-numeric:tabular-nums');
+                clock.id = 'quizTimer';
+                body.append(make('div', 'margin-top:14px;color:#94a3b8;font-weight:800;font-size:14px', '⏳ החידון הבא בעוד'), clock);
+                (function tick() {
+                    var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+                    clock.textContent = [Math.floor(left / 3600), Math.floor(left / 60) % 60, left % 60].map(function (n) { return ('0' + n).slice(-2); }).join(':');
+                    if (!modal.isConnected) return;
+                    if (left) setTimeout(tick, 1000); else window.openQuiz();
+                })();
             }
             function show(at) {
                 if (at >= QUIZ_SIZE) { result(); return; }
@@ -6736,7 +6758,7 @@
             { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שיוצר חשבון דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
             { title: 'חנות 🛒', text: 'במטבעות קונים מסגרות, תארים, צבע לשם ורקע לאתר. ככל שהפריט נדיר יותר, הוא יקר יותר.', find: one('#shopBtn') },
             { title: 'בתוך החנות', text: 'כאן בוחרים קטגוריה: מסגרות, תארים, צבע לשם, רקע, ואפקט שמופיע כשמישהו צופה בפרופיל שלכם.', find: one('#shopTabs'), shop: true },
-            { title: 'החידון היומי 🧠', text: 'כל יום 7 שאלות קשות על מארוול. עונים נכון על כולן ומקבלים מטבע.', find: one('#quizBtn') },
+            { title: 'החידון היומי 🧠', text: '7 שאלות קשות על מארוול, וחידון חדש 24 שעות אחרי שמסיימים. עונים נכון על כולן ומקבלים מטבע.', find: one('#quizBtn') },
             { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
             { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
             { title: 'התקדמות צפייה', text: 'כאן רואים כמה צפיתם מתוך הרשימה שאתם נמצאים בה.', find: one('#progressBox') },
@@ -6868,7 +6890,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '773bee0c8825';
+        var VERSION = '4e91b828d7db';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
