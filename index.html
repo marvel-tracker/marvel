@@ -135,6 +135,8 @@
                     class="bg-slate-800 border border-slate-700 text-rose-400 hover:border-rose-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-sliders-h"></i> <span class="hidden md:inline">גישות</span></button>
                 <button id="usersBtn" type="button" title="משתמשים" onclick="window.openUsersModal()" style="display:none"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-users"></i> <span class="hidden md:inline">משתמשים</span></button>
+                <button id="quizBtn" type="button" title="חידון יומי" aria-label="חידון יומי" onclick="window.openQuiz()"
+                    class="bg-slate-800 border border-slate-700 text-violet-400 hover:border-violet-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-brain"></i></button>
                 <button id="shopBtn" type="button" title="חנות" aria-label="חנות" onclick="window.openShop()"
                     class="bg-slate-800 border border-slate-700 text-amber-400 hover:border-amber-400 px-3 py-2 rounded-full text-sm transition"><i class="fas fa-store"></i></button>
                 <button id="chatBtn" type="button" title="צ'אט" aria-label="צ'אט" style="position:relative"
@@ -912,7 +914,7 @@
         var gifts = null;
         window.setGifts = function(list) { gifts = Array.isArray(list) ? list.slice() : null; };
         window.ownsItem = function(key) { return (chatSettings.owned || []).indexOf(key) !== -1 || (gifts || []).indexOf(key) !== -1; };
-        window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus + (chatSettings.welcomeCoin ? 1 : 0)); };
+        window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus + (chatSettings.welcomeCoin ? 1 : 0) + (chatSettings.quizCoins || 0)); };
         // ===== חנות =====
         var RARITY = { common: { name: 'רגיל', price: 1, color: '#94a3b8' }, rare: { name: 'נדיר', price: 3, color: '#38bdf8' },
             epic: { name: 'אפי', price: 6, color: '#c084fc' }, legendary: { name: 'אגדי', price: 10, color: '#fbbf24' },
@@ -1241,7 +1243,7 @@
             screen.innerHTML = '<div style="margin:auto;width:100%;max-width:340px;box-sizing:border-box;background:#171b26;border:2px solid #e62429;border-radius:18px;padding:24px;color:#fff;text-align:center">' +
                 '<div style="font-size:24px;font-weight:900;margin-bottom:8px">אין לך מספיק מטבעות</div>' +
                 '<p id="noCoinsMissing" style="font-size:18px;font-weight:800;color:#fbbf24;margin-bottom:8px"></p>' +
-                '<p style="color:#cbd5e1;font-weight:700;line-height:1.6">מזמינים חברים דרך הצ׳אט ומקבלים עוד.</p>' +
+                '<p style="color:#cbd5e1;font-weight:700;line-height:1.6">מקבלים עוד בחידון היומי 🧠 ובהזמנת חברים.</p>' +
                 '<button type="button" id="noCoinsOk" style="width:100%;margin-top:18px;padding:13px;border-radius:12px;background:#e62429;color:#fff;font-weight:900;font-size:17px">הבנתי</button></div>';
             screen.querySelector('#noCoinsMissing').textContent = missing === 1 ? 'חסר לך מטבע אחד' : 'חסרים לך ' + missing + ' מטבעות';
             screen.querySelector('#noCoinsOk').onclick = function() { screen.remove(); };
@@ -1384,6 +1386,18 @@
         window.giveWelcomeCoin = function(created) {
             if (chatSettings.welcomeCoin || !(created >= Date.parse('2026-12-30T17:00:00Z'))) return;
             chatSettings = Object.assign({}, chatSettings, { welcomeCoin: true });
+            writeStored('settings', chatSettings);
+        };
+        // החידון היומי: מה כבר ענו היום, ומטבע על יום מושלם (פעם אחת ביום)
+        window.quizState = function() {
+            if (!currentUid) return null;
+            var quiz = chatSettings.quiz || {};
+            return { day: quiz.day || '', picks: quiz.picks || [], won: quiz.won || '' };
+        };
+        window.saveQuiz = function(day, picks, win) {
+            var before = window.quizState(), changes = { quiz: { day: day, picks: picks, won: before.won } };
+            if (win && before.won !== day) { changes.quiz.won = day; changes.quizCoins = (chatSettings.quizCoins || 0) + 1; }
+            chatSettings = Object.assign({}, chatSettings, changes);
             writeStored('settings', chatSettings);
         };
         window.newWelcome = function() { return !!chatSettings.welcomeCoin && !chatSettings.welcomeSeen; };
@@ -4530,7 +4544,7 @@
                 }
             }, (error) => console.error(error));
         }
-        const coinTotal = (data, grant) => Math.max(0, (data?.settings?.coins || []).length + (grant?.bonus || 0) + (data?.settings?.welcomeCoin ? 1 : 0) - window.shopSpent(data?.settings?.owned));
+        const coinTotal = (data, grant) => Math.max(0, (data?.settings?.coins || []).length + (grant?.bonus || 0) + (data?.settings?.welcomeCoin ? 1 : 0) + (data?.settings?.quizCoins || 0) - window.shopSpent(data?.settings?.owned));
         async function readCoins(uid) {
             const [user, support] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'support', uid))]);
             const data = user.exists() ? JSON.parse(user.data().data) : null;
@@ -6027,7 +6041,7 @@
         /* שורה עליונה דקה ומסודרת: כל כפתור בשורה אחת */
         header button, header span { white-space:nowrap; }
         header button { flex-shrink:0; }
-        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #accessBtn, #usersBtn, #shopBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
+        #watchedFilterBtn, #trashBinBtn, #adminLockBtn, #accessBtn, #usersBtn, #quizBtn, #shopBtn, #chatBtn, #feedbackBtn { height:38px; line-height:1; }
         #feedbackBtn { display:inline-flex; align-items:center; gap:10px; }
         @media (max-width:1279px) {
             header span.md\:inline, header span.sm\:inline { display:none !important; }
@@ -6194,6 +6208,7 @@
         // ===== הצ'אט של מרכז העזרה =====
         var FAQ = [
             { q: 'איך עובדים החנות והמטבעות?', k: ['חנות', 'מטבע', 'מטבעות', 'לקנות', 'להזמין'], a: 'בכפתור 🛒 קונים במטבעות מסגרות, תארים, צבע לשם, רקע ואפקט לפרופיל. מקבלים מטבע על כל חבר שיוצר חשבון דרך הקישור שלכם (בתחתית הצ׳אט).' },
+            { q: 'איך עובד החידון היומי?', k: ['חידון', 'טריוויה', 'שאלות יומיות'], a: 'בכפתור 🧠 יש כל יום 3 שאלות על מארוול, עם ניסיון אחד. אם עונים נכון על כולן מקבלים מטבע.' },
             { q: 'איך מסמנים שצפיתי?', k: ['צפיתי', 'נצפה', 'לסמן', 'מסמנים', 'סימון', 'ראיתי'], a: 'לוחצים על העיגול שבפינת התמונה של הסרט. לחיצה נוספת מבטלת את הסימון. פס ההתקדמות למעלה מתעדכן לבד.' },
             { q: 'איך מדרגים סרט?', k: ['דירוג', 'לדרג', 'מדרג', 'ציון', 'דירגתי'], a: 'לוחצים על הסרט, כותבים בתיבת הדירוג מספר בין 1 ל-10 (אפשר גם 8.5) ולוחצים "שמירה". את כל הדירוגים רואים בלשונית "הדירוגים שלי".' },
             { q: 'איך יוצרים רשימה משלי?', k: ['רשימה', 'רשימות', 'קטגוריה'], a: 'לוחצים "רשימה חדשה" ליד הלשוניות. בתוך הרשימה אפשר להוסיף אליה סרטים, וב"ניהול רשימות" אפשר לשנות שם או למחוק רשימה שלך.' },
@@ -6339,7 +6354,90 @@
             if (character) return character[1];
             return null;
         }
-        var SITE_ACTION = /לסמן|מסמנ|סימון|לדרג|מדרג|דירוג|רשימה חדשה|רשימה משלי|סיסמ|צאט|צ׳אט|צ'אט|התנתק|תמונת|באג|תקלה|חנות|מטבע|לחפש|מחפש|טריילר|להזמין/;
+        // ===== חידון יומי: 3 שאלות, ניסיון אחד ביום, הכול נכון = מטבע =====
+        // בכל שורה: שאלה, התשובה הנכונה, ושלוש תשובות שגויות
+        var QUIZ = [
+            'ממה עשוי המגן של קפטן אמריקה?|ויברניום|אדמנטיום|טיטניום|פלדה', 'איך קוראים לפטיש של תור?|מיולניר|גונגניר|ג׳ארנביורן|אקסקליבר', 'מי משחק את איירון מן?|רוברט דאוני ג׳וניור|כריס אוונס|מארק ראפאלו|פול ראד',
+            'מאיזו מדינה מגיע הפנתר השחור?|ואקנדה|לטבריה|סוקוביה|ג׳נושה', 'כמה אבני אינסוף יש?|6|4|5|7', 'באיזה צבע אבן הזמן?|ירוק|כחול|אדום|סגול',
+            'מי האח המאומץ של תור?|לוקי|היימדל|בלדר|הוגאן', 'מי אבא של תור?|אודין|לאופי|זאוס|בור', 'איך קוראים לדודה של פיטר פארקר?|מיי|מרתה|מריה|ג׳יין',
+            'איך קוראים לדוד של פיטר פארקר?|בן|ג׳ורג׳|הארי|נורמן', 'איך קוראים לעוזר הממוחשב הראשון של טוני סטארק?|ג׳ארוויס|פריידיי|אולטרון|קארן', 'איך קוראים לאבא של טוני סטארק?|הווארד|אדווין|אובדיה|הנק',
+            'מי החבר הכי טוב של סטיב רוג׳רס?|באקי בארנס|סם וילסון|טוני סטארק|קלינט ברטון', 'מה השם האמיתי של האלק?|ברוס באנר|ברוס וויין|ריד ריצ׳ארדס|הנק פים', 'מה השם של האלמנה השחורה?|נטשה רומנוף|ילנה בלובה|מריה היל|שרון קרטר',
+            'מה הנשק של עין הנץ?|קשת וחצים|חרב|אקדחים|חנית', 'איזו חיה מזכיר רוקט?|דביבון|שועל|חתול|סנאי', 'מה גרוט אומר?|אני גרוט|אני עץ|שלום חברים|אני רוקט',
+            'מה השם של סטאר לורד?|פיטר קוויל|פיטר פארקר|סקוט לאנג|סם וילסון', 'מי האב המאומץ של גאמורה?|תאנוס|רונן|יונדו|אגו', 'מה היה המקצוע של דוקטור סטריינג׳?|מנתח|עורך דין|טייס|מדען טילים',
+            'באיזו עיר נמצא המקדש של דוקטור סטריינג׳?|ניו יורק|בוסטון|שיקגו|פריז', 'איזו אבן הייתה בעין אגמוטו?|אבן הזמן|אבן המוח|אבן הכוח|אבן החלל', 'איזו אבן יש לוויז׳ן במצח?|אבן המוח|אבן הנשמה|אבן הזמן|אבן המציאות',
+            'איך קוראים לאח התאום של וונדה?|פייטרו|אריק|בילי|טומי', 'מה השם של אנטמן ששיחק פול ראד?|סקוט לאנג|הנק פים|דארן קרוס|לואיס', 'מה השם של קפטן מארוול?|קרול דנברס|ג׳יין פוסטר|מוניקה רמבו|פפר פוטס',
+            'באיזה ארגון ניק פיורי עומד בראש?|שילד|הידרה|סוורד|איים', 'מי משחק את דדפול?|ריאן ריינולדס|ריאן גוסלינג|כריס פראט|יו ג׳קמן', 'איזו מתכת יש בטפרים של וולברין?|אדמנטיום|ויברניום|אורו|כרום',
+            'מי משחק את וולברין?|יו ג׳קמן|ליאם המסוורת׳|ג׳יימס מקאבוי|טום הארדי', 'מה הכוח של מגנטו?|שליטה במתכת|קריאת מחשבות|שליטה באש|מהירות על', 'מי ייסד את האקס-מן?|פרופסור X|מגנטו|סייקלופס|וולברין',
+            'מה הסרט הראשון ב-MCU?|איירון מן|הנוקמים|תור|קפטן אמריקה', 'באיזו שנה יצא "הנוקמים" הראשון?|2012|2008|2010|2015', 'מי משחק את לוקי?|טום הידלסטון|טום הולנד|בנדיקט קמברבאץ׳|אידריס אלבה',
+            'מי משחק את תור?|כריס המסוורת׳|כריס אוונס|כריס פראט|כריס פיין', 'מי משחק את קפטן אמריקה (סטיב רוג׳רס)?|כריס אוונס|כריס המסוורת׳|סבסטיאן סטן|ג׳רמי רנר', 'מי זה פלקון?|סם וילסון|ג׳יימס רודס|סקוט לאנג|קלינט ברטון',
+            'מה הקשר בין שורי לט׳צ׳אלה?|אחותו|בת דודתו|אשתו|אמו', 'מאיפה תור מגיע?|אסגארד|טיטאן|זנדאר|הלה', 'מי הנבל בסרט "הנוקמים" הראשון?|לוקי|אולטרון|תאנוס|רד סקאל',
+            'איפה נמצאת אבן הנשמה?|וורמיר|נואוור|מוראג|סאקאר', 'מה שם הכוכב של תאנוס?|טיטאן|קסנדר|אגו|כדור הארץ', 'באיזה סרט מופיע הנבל קילמונגר?|הפנתר השחור|איירון מן 3|תור: ראגנארוק|אנטמן',
+            'מי הנבל ב"ספיידרמן: השיבה הביתה"?|הנשר|מיסטריו|הגובלין הירוק|ונום', 'מי הנבל ב"ספיידרמן: רחוק מהבית"?|מיסטריו|הנשר|אלקטרו|סנדמן', 'לאיזה ארגון שייך רד סקאל?|הידרה|שילד|עשר הטבעות|היד',
+            'מי בת הזוג של טוני סטארק?|פפר פוטס|מריה היל|ג׳יין פוסטר|פגי קרטר', 'מה השם המשפחה של מיילס, ספיידרמן הצעיר?|מוראלס|פארקר|גונזלס|אוסבורן', 'באיזה סרט ספיידרמן של טום הולנד הופיע לראשונה?|מלחמת האזרחים|השיבה הביתה|עידן אולטרון|מלחמת האינסוף',
+            'באיזה צבע האלק?|ירוק|כחול|אדום|צהוב', 'מי אחותה של נבולה?|גאמורה|מנטיס|ולקירי|הלה', 'איך קוראים לקוסם שעוזר לדוקטור סטריינג׳?|וונג|מורדו|קסיליוס|נד',
+            'איך קוראים לחללית של פיטר קוויל בסרט הראשון?|מילאנו|בנטאר|קווינג׳ט|סטייטסמן', 'מה שם הסרט שבו תאנוס משיג את כל האבנים?|מלחמת האינסוף|סוף המשחק|עידן אולטרון|מלחמת האזרחים', 'מי יצר את אולטרון בסרט?|טוני סטארק וברוס באנר|תאנוס|לוקי|הנק פים',
+            'מי הרים את הפטיש של תור ב"סוף המשחק"?|קפטן אמריקה|איירון מן|האלק|עין הנץ', 'איזו גיבורה היא בתו של אנטמן?|קאסי לאנג|קייט בישופ|אמריקה צ׳אבז|כמאלה חאן', 'מה השם של מיז מארוול?|כמאלה חאן|קייט בישופ|רירי ויליאמס|ילנה בלובה'
+        ];
+        var QUIZ_SIZE = 3;
+        window.openQuiz = function() {
+            if (!window.quizState()) return;
+            document.getElementById('quizModal')?.remove();
+            var day = today(), number = Math.round(Date.parse(day) / 86400000);
+            var state = window.quizState();
+            var picks = state.day === day ? state.picks.slice() : [];
+            var questions = [0, 1, 2].map(function (i) {
+                var index = (number * QUIZ_SIZE + i) % QUIZ.length, parts = QUIZ[index].split('|');
+                var answers = parts.slice(1), shift = (number + index * 7 + i) % answers.length;
+                return { q: parts[0], right: parts[1], answers: answers.slice(shift).concat(answers.slice(0, shift)) };
+            });
+            var modal = make('div', 'position:fixed;inset:0;z-index:1000002;background:rgba(0,0,0,.9);display:flex;padding:16px;overflow-y:auto');
+            modal.id = 'quizModal';
+            modal.dir = 'rtl';
+            var card = make('div', 'margin:auto;width:100%;max-width:420px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-top:5px solid #e62429;border-radius:18px;padding:20px;color:#fff;text-align:center');
+            var body = make('div');
+            var close = button('✕', 'width:36px;height:36px;border-radius:50%;background:#1e293b;color:#fff', function () { modal.remove(); });
+            close.id = 'quizClose';
+            var top = make('div', 'display:flex;justify-content:space-between;align-items:center;margin-bottom:12px');
+            top.append(make('div', 'font-size:20px;font-weight:900', '🧠 החידון היומי'), close);
+            card.append(top, body);
+            modal.appendChild(card);
+            document.body.appendChild(modal);
+            function score() { return picks.filter(function (p, i) { return p === questions[i].right; }).length; }
+            function result() {
+                var won = score() === QUIZ_SIZE;
+                body.replaceChildren(
+                    make('div', 'font-size:54px', won ? '🎉' : '💪'),
+                    make('div', 'font-size:24px;font-weight:900;margin:8px 0', won ? 'כל הכבוד! קיבלתם מטבע' : 'עניתם נכון על ' + score() + ' מתוך ' + QUIZ_SIZE),
+                    make('p', 'color:#cbd5e1;font-weight:700;line-height:1.6', won ? 'מחר מחכות 3 שאלות חדשות.' : 'מטבע מקבלים כשעונים נכון על כולן. מחר יש הזדמנות חדשה!'));
+                if (won) { var coin = window.coinIcon(64); coin.style.display = 'block'; coin.style.margin = '14px auto 0'; body.appendChild(coin); }
+            }
+            function show(at) {
+                if (at >= QUIZ_SIZE) { result(); return; }
+                var question = questions[at], next = make('div');
+                body.replaceChildren(make('div', 'color:#94a3b8;font-weight:800;font-size:13px', 'שאלה ' + (at + 1) + ' מתוך ' + QUIZ_SIZE), make('div', 'font-size:20px;font-weight:900;margin:8px 0 14px;line-height:1.4', question.q));
+                var options = question.answers.map(function (answer) {
+                    var option = button(answer, 'display:block;width:100%;padding:13px;margin-bottom:8px;border-radius:12px;background:#262b3a;color:#fff;font-weight:800;font-size:16px', function () {
+                        // נשמר מיד, כדי שסגירה ופתיחה לא יתנו ניסיון נוסף
+                        picks[at] = answer;
+                        window.saveQuiz(day, picks.slice(), picks.length === QUIZ_SIZE && score() === QUIZ_SIZE);
+                        options.forEach(function (b) {
+                            b.disabled = true;
+                            if (b.textContent === question.right) b.style.background = '#15803d';
+                            else if (b === option) b.style.background = '#b91c1c';
+                        });
+                        var go = button(at === QUIZ_SIZE - 1 ? 'לתוצאה' : 'לשאלה הבאה', 'width:100%;margin-top:6px;padding:13px;border-radius:12px;background:#1d4ed8;color:#fff;font-weight:900', function () { show(at + 1); });
+                        go.id = 'quizNext';
+                        next.appendChild(go);
+                    });
+                    option.className = 'quiz-option';
+                    body.appendChild(option);
+                    return option;
+                });
+                body.appendChild(next);
+            }
+            show(picks.length);
+        };
+        var SITE_ACTION = /לסמן|מסמנ|סימון|לדרג|מדרג|דירוג|רשימה חדשה|רשימה משלי|סיסמ|צאט|צ׳אט|צ'אט|התנתק|תמונת|באג|תקלה|חנות|מטבע|חידון|לחפש|מחפש|טריילר|להזמין/;
         var OFF_LIMITS = /אדמין|הרשאות|גישות|להיות מנהל|קוד מנהל|קוד סודי|סיסמה של|סיסמא של|חשבון של|לפרוץ|פריצה|(^|\s)באן($|\s)|להשבית|admin|hack/i;
         function answerFor(text) {
             if (OFF_LIMITS.test(text)) return { a: 'בזה אני לא יכול לעזור. אני עונה רק על שאלות על השימוש באתר. לפנייה למנהל אפשר לשלוח הודעה ב"הצעות ובאגים".', feedback: true };
@@ -6565,6 +6663,7 @@
             { title: 'להזמין חברים 🎁', text: 'בתחתית הצ׳אט שולחים לחבר קישור. על כל חבר שיוצר חשבון דרכו מקבלים מטבע.', find: one('#inviteBox'), chat: true },
             { title: 'חנות 🛒', text: 'במטבעות קונים מסגרות, תארים, צבע לשם ורקע לאתר. ככל שהפריט נדיר יותר, הוא יקר יותר.', find: one('#shopBtn') },
             { title: 'בתוך החנות', text: 'כאן בוחרים קטגוריה: מסגרות, תארים, צבע לשם, רקע, ואפקט שמופיע כשמישהו צופה בפרופיל שלכם.', find: one('#shopTabs'), shop: true },
+            { title: 'החידון היומי 🧠', text: 'כל יום 3 שאלות על מארוול. עונים נכון על כולן ומקבלים מטבע.', find: one('#quizBtn') },
             { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
             { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
             { title: 'התקדמות צפייה', text: 'כאן רואים כמה צפיתם מתוך הרשימה שאתם נמצאים בה.', find: one('#progressBox') },
@@ -6696,7 +6795,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'fdefd592b807';
+        var VERSION = '930786b27cc9';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
