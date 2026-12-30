@@ -912,7 +912,7 @@
         var gifts = null;
         window.setGifts = function(list) { gifts = Array.isArray(list) ? list.slice() : null; };
         window.ownsItem = function(key) { return (chatSettings.owned || []).indexOf(key) !== -1 || (gifts || []).indexOf(key) !== -1; };
-        window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus); };
+        window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus + (chatSettings.welcomeCoin ? 1 : 0)); };
         // ===== חנות =====
         var RARITY = { common: { name: 'רגיל', price: 1, color: '#94a3b8' }, rare: { name: 'נדיר', price: 3, color: '#38bdf8' },
             epic: { name: 'אפי', price: 6, color: '#c084fc' }, legendary: { name: 'אגדי', price: 10, color: '#fbbf24' },
@@ -1364,6 +1364,17 @@
             writeStored('settings', chatSettings);
         };
         window.tourSeen = function() { return !!chatSettings.tourSeen; };
+        // מתנת הצטרפות: מטבע אחד, רק לחשבונות שנוצרו מאז שנוספה
+        window.giveWelcomeCoin = function(created) {
+            if (chatSettings.welcomeCoin || !(created >= Date.parse('2026-12-30T17:00:00Z'))) return;
+            chatSettings = Object.assign({}, chatSettings, { welcomeCoin: true });
+            writeStored('settings', chatSettings);
+        };
+        window.newWelcome = function() { return !!chatSettings.welcomeCoin && !chatSettings.welcomeSeen; };
+        window.markWelcomeSeen = function() {
+            chatSettings = Object.assign({}, chatSettings, { welcomeSeen: true });
+            writeStored('settings', chatSettings);
+        };
         window.markTourSeen = function() {
             chatSettings = Object.assign({}, chatSettings, { tourSeen: true });
             writeStored('settings', chatSettings);
@@ -4503,7 +4514,7 @@
                 }
             }, (error) => console.error(error));
         }
-        const coinTotal = (data, grant) => Math.max(0, (data?.settings?.coins || []).length + (grant?.bonus || 0) - window.shopSpent(data?.settings?.owned));
+        const coinTotal = (data, grant) => Math.max(0, (data?.settings?.coins || []).length + (grant?.bonus || 0) + (data?.settings?.welcomeCoin ? 1 : 0) - window.shopSpent(data?.settings?.owned));
         async function readCoins(uid) {
             const [user, support] = await Promise.all([getDoc(doc(db, 'users', uid)), getDoc(doc(db, 'support', uid))]);
             const data = user.exists() ? JSON.parse(user.data().data) : null;
@@ -4867,7 +4878,8 @@
             // מתנה שהורדה לפני שנראתה לא מוצגת
             if (window.newGift() > 0 && window.earnedCoins() === 0) window.markGiftSeen();
             const gift = Math.min(window.newGift(), window.earnedCoins());
-            const count = gift > 0 ? gift : window.newCoins();
+            const welcome = gift <= 0 && window.newWelcome();
+            const count = gift > 0 ? gift : welcome ? 1 : window.newCoins();
             if (count <= 0) return;
             // באמצע הסיור מחכים שיסתיים
             if (document.getElementById('siteTour')) { setTimeout(showCoinPopup, 2000); return; }
@@ -4885,7 +4897,7 @@
             ok.type = 'button';
             ok.id = 'coinOk';
             ok.onclick = () => {
-                if (activeUser?.uid === me) { if (gift > 0) window.markGiftSeen(); else window.markCoinsSeen(); }
+                if (activeUser?.uid === me) { if (gift > 0) window.markGiftSeen(); else if (welcome) window.markWelcomeSeen(); else window.markCoinsSeen(); }
                 screen.remove();
                 showCoinPopup();
             };
@@ -4893,6 +4905,8 @@
                 el('h1', 'font-size:32px;font-weight:900;margin:16px 0 8px', count === 1 ? 'קיבלת מטבע! 🎉' : 'קיבלת ' + count + ' מטבעות! 🎉'),
                 el('p', 'font-size:17px;font-weight:700;color:#cbd5e1;line-height:1.6', gift > 0
                     ? '🎁 מתנה מהמנהל: ' + (count === 1 ? 'מטבע אחד נוסף' : count + ' מטבעות נוספים') + ' לחשבון שלך. תיהנו!'
+                    : welcome
+                    ? '🎁 מתנת הצטרפות: ברוכים הבאים! קיבלתם מטבע אחד לחנות.'
                     : (count === 1 ? 'חבר שהזמנת יצר' : 'חברים שהזמנת יצרו') + ' חשבון דרך הקישור שלך. כל הכבוד, ותודה שהגדלת את הקהילה!'),
                 totalLine,
                 ok);
@@ -5982,6 +5996,9 @@
                 if (number !== loadNumber || window.tourSeen() || document.querySelector('#banScreen, #closedScreen, #supportScreen')) return;
                 window.markTourSeen();
                 window.startTour?.();
+                // ההודעה על המטבע מחכה בעצמה שהסיור יסתיים
+                window.giveWelcomeCoin(Date.parse(user.metadata?.creationTime || ''));
+                showCoinPopup();
             }, 1500);
         });
     </script>
@@ -6488,7 +6505,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'fec46e554809';
+        var VERSION = 'c07288df0b71';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
