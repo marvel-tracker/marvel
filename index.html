@@ -4866,8 +4866,8 @@
     <script id="autoUpdate">
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     (function () {
-        var VERSION = '5c7074bb9406';
-        var FROM = 'marvelUpdatedFrom', TRIED = 'marvelUpdateTried';
+        var VERSION = 'a2f88e9d7bef';
+        var SEEN = 'marvelSeenVersion', TRIED = 'marvelUpdateTried';
         function read(key) { try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; } }
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
         function busy() {
@@ -4885,14 +4885,19 @@
                 var latest = text.trim();
                 // כל גרסה חדשה גורמת לרענון אחד לכל היותר
                 if (!/^[0-9a-f]{12}$/.test(latest) || latest === VERSION || latest === read(TRIED) || busy()) return;
-                try { sessionStorage.setItem(TRIED, latest); sessionStorage.setItem(FROM, VERSION); } catch (e) { return; }
+                try { sessionStorage.setItem(TRIED, latest); } catch (e) { return; }
                 location.replace(location.pathname + '?u=' + latest);
             }).catch(function () {});
         }
-        // ההודעה מוצגת רק אם אחרי הרענון באמת נטענה גרסה אחרת
-        var from = read(FROM);
-        try { sessionStorage.removeItem(FROM); } catch (e) {}
-        if (from && from !== VERSION) {
+        // ההודעה מוצגת פעם אחת לכל גרסה חדשה: ברענון אוטומטי, ברענון ידני או בכניסה הבאה
+        var updated = false;
+        try {
+            var seen = localStorage.getItem(SEEN);
+            // מי שכבר ביקר באתר לפני ששמרנו גרסה (יש לו נתונים שמורים) יקבל את ההודעה גם עכשיו
+            updated = seen ? seen !== VERSION : localStorage.length > 0;
+            localStorage.setItem(SEEN, VERSION);
+        } catch (e) {}
+        if (updated) {
             var banner = document.createElement('div');
             banner.id = 'updatedBanner';
             banner.dir = 'rtl';
