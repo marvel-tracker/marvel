@@ -970,6 +970,13 @@
                 var item = shopItem(kind, style[kind]);
                 if (item && item.rarity === 'exclusive') delete style[kind];
             });
+            // תואר אישי ומשתמש השבוע נקבעים רק על ידי המנהל (shared/honors), לא לפי מה שהמשתמש פרסם
+            delete style.honor;
+            delete style.star;
+            if (person && person.uid) {
+                if (honorData.titles[person.uid]) style.honor = String(honorData.titles[person.uid]).slice(0, 30);
+                if (honorData.star === person.uid) style.star = true;
+            }
             return style;
         };
         // בפעם הראשונה בעל האתר מקבל את התואר הגבוה ביותר
@@ -1020,6 +1027,7 @@
         window.frameAvatar = function(node, style) {
             node.className = node.className.replace(/\s*\bframe-\w+/g, '');
             if (style && shopItem('frame', style.frame)) node.classList.add('frame-' + style.frame);
+            node.classList.toggle('star-glow', !!(style && style.star));
             if (node.classList.contains('frame-crown')) crownOn(node);
             else if (node.crown) { node.crownWatch.disconnect(); node.crown.remove(); node.crown = null; node.style.marginTop = ''; }
         };
@@ -1037,6 +1045,14 @@
                 badge.textContent = SHOP.title[style.title].name;
                 node.appendChild(badge);
             }
+            if (style) [style.star ? '🏆 משתמש השבוע' : '', style.honor || ''].forEach(function(words) {
+                if (!words) return;
+                var extra = document.createElement('span');
+                extra.className = 'name-title honor-title';
+                extra.style.color = '#fbbf24';
+                extra.textContent = words;
+                node.appendChild(extra);
+            });
         };
         // אפקט לפרופיל: ציור על שכבה מעל הכרטיס, לא חוסם לחיצות ונעלם אחרי 4 שניות
         window.playEffect = function(card, id) {
@@ -1275,10 +1291,39 @@
             view.querySelector('#effectAgain').onclick = function() { view.firstChild.querySelector('.profile-effect')?.remove(); window.playEffect(view.firstChild, id); };
         };
         window.paintStyle = function() {
-            var style = window.myStyle();
+            var style = window.safeStyle({ uid: currentUid, style: window.myStyle() });
             document.body.className = document.body.className.replace(/\s*\btheme-\w+/g, '');
             if (shopItem('theme', style.theme)) document.body.classList.add('theme-' + style.theme);
             ['accountProfileToggle', 'accountAvatarPreview'].forEach(function(id) { var node = document.getElementById(id); if (node) window.frameAvatar(node, style); });
+        };
+        var honorData = { titles: {}, star: '' }, customList = [];
+        window.honors = function() { return honorData; };
+        window.setHonors = function(data) {
+            honorData = { titles: (data && data.titles) || {}, star: (data && data.star) || '' };
+            window.paintStyle();
+            if (window.refreshPeople) window.refreshPeople();
+        };
+        window.customItems = function() { return customList.slice(); };
+        // פריטים שנוצרו ביצרן: שם (מוצג כטקסט בלבד), צבע תקין ונדירות
+        window.setCustomItems = function(list, fromCache) {
+            customList.forEach(function(item) { delete SHOP[item.kind][item.id]; });
+            customList = (Array.isArray(list) ? list : []).filter(function(item) {
+                return item && ['title', 'color', 'frame', 'theme'].indexOf(item.kind) !== -1 && /^x\d+$/.test(item.id) && /^#[0-9a-f]{6}$/i.test(item.color) && RARITY[item.rarity] && item.rarity !== 'exclusive' && typeof item.name === 'string';
+            });
+            var css = customList.map(function(item) {
+                SHOP[item.kind][item.id] = { name: item.name.slice(0, 40), rarity: item.rarity };
+                var c = item.color;
+                if (item.kind === 'color') return '.name-' + item.id + '{color:' + c + '}';
+                if (item.kind === 'frame') return '.frame-' + item.id + '{border:4px solid ' + c + ' !important;box-shadow:0 0 14px ' + c + ' !important}';
+                if (item.kind === 'theme') return '.theme-' + item.id + '{background:radial-gradient(circle at 50% 0,' + c + '88,#07060d 70%) fixed #07060d !important}';
+                return '';
+            }).join('');
+            var node = document.getElementById('customItemsCss');
+            if (!node) { node = document.createElement('style'); node.id = 'customItemsCss'; document.head.appendChild(node); }
+            node.textContent = css;
+            if (!fromCache) { try { localStorage.setItem('mcu_custom_items', JSON.stringify(customList)); } catch (_) {} }
+            window.paintStyle();
+            if (currentUid && window.publishStyle) window.publishStyle(window.myStyle());
         };
         window.myItems = function() {
             var list = [];
@@ -1319,7 +1364,11 @@
         window.paintMyItems = function() {
             var place = document.getElementById('myItems');
             if (!place) return;
-            place.replaceChildren(window.itemsShelf(window.myItems(), window.myStyle(), function(key, on) {
+            var mine = window.safeStyle({ uid: currentUid, style: {} }), words = [mine.star ? '🏆 משתמש השבוע' : '', mine.honor || ''].filter(Boolean);
+            var badge = document.createElement('div');
+            badge.style.cssText = 'color:#fbbf24;font-weight:900;margin:-6px 0 6px;overflow-wrap:anywhere';
+            badge.textContent = words.join(' · ');
+            place.replaceChildren(badge, window.itemsShelf(window.myItems(), window.myStyle(), function(key, on) {
                 var equipped = window.myStyle(), part = key.split(':');
                 if (on) delete equipped[part[0]]; else equipped[part[0]] = part[1];
                 saveShop({ equipped: equipped });
@@ -2974,6 +3023,7 @@
                 modal.querySelector('#closureWhy').textContent = siteClosure.reason ? 'סיבה: ' + siteClosure.reason : '';
             }
             on('#accessExit', function() { modal.remove(); });
+            if (window.addAdminTools) window.addAdminTools(modal);
             modal.querySelector('#accessCoins').prepend(window.coinIcon(24), '\u2003');
             on('#accessCoins', function() { modal.remove(); openCoinsModal(); });
             on('#accessGift', function() { modal.remove(); openGiftModal(); });
@@ -5013,6 +5063,9 @@
             const grant = (support.exists() && support.data().coins) || {};
             return { total: coinTotal(data, grant), bonus: grant.bonus || 0, given: grant.given || 0 };
         }
+        window.sharedWatch = (name, callback) => onSnapshot(doc(db, 'shared', name), (snapshot) => callback(snapshot.exists() ? snapshot.data() : null, !!snapshot.metadata?.fromCache), (error) => console.warn(name, error.code));
+        window.sharedSave = (name, data) => setDoc(doc(db, 'shared', name), data);
+        window.readDirectory = async () => (await getDocs(collection(db, 'directory'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
         window.userCoins = async (uid) => (await readCoins(uid)).total;
         // amount חיובי מוסיף, שלילי מוריד (לא מתחת לאפס). מחזיר את הסכום החדש
         window.changeCoins = async (uid, amount) => {
@@ -5226,9 +5279,11 @@
             });
         }
         // עד שכללי Firebase מעודכנים, השמירה הזו נדחית והעיצוב נראה רק אצלי
-        window.publishStyle = (style) => { if (activeUser && !readSupport()) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems() } }, { mergeFields: ['style'] })
+        const myVote = () => (chatSettings.vote ? { vote: chatSettings.vote } : {});
+        window.refreshPeople = () => renderPeople();
+        window.publishStyle = (style) => { if (activeUser && !readSupport()) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems(), ...myVote() } }, { mergeFields: ['style'] })
             // אם כללי Firebase לא מקבלים את רשימת הפריטים, לפחות העיצוב עצמו נשמר
-            .catch(() => setDoc(doc(db, 'directory', activeUser.uid), { style }, { mergeFields: ['style'] }))
+            .catch(() => setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, ...myVote() } }, { mergeFields: ['style'] }))
             .catch((error) => console.warn('style', error.code)); };
         async function publishToDirectory(user, data) {
             try { await setDoc(doc(db, 'directory', user.uid), data, { merge: true }); }
@@ -6576,6 +6631,7 @@
             clearWelcome();
             const number = ++loadNumber;
             activeUser = user;
+            window.extrasStart?.(user ? user.uid : null);
             watchAnnouncement(user);
             watchScare(user);
             watchChats(user);
@@ -8995,11 +9051,479 @@
         window.endHelp = function () { endTour(); closeHelp(); };
     })();
     </script>
+    <script id="extras">
+    // ===== תוספות: מפת מסע, רצף ימים, וכלי מנהל חדשים =====
+    // הכול נשמר ב-shared/* (רק המנהל כותב, כולם קוראים), בהגדרות הפרטיות, ובעיצוב הציבורי
+    (function () {
+        var state = { event: null, poll: null, board: null, secret: null, rain: null };
+        var stops = [], uid = null, results = null, resultsFor = null;
+
+        function el(tag, css, text) { var n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; }
+        function btn(text, color, action, css) {
+            var n = el('button', 'padding:11px 14px;border:0;border-radius:12px;color:#fff;font-weight:900;cursor:pointer;background:' + color + ';' + (css || ''), text);
+            n.type = 'button'; n.onclick = action; return n;
+        }
+        function save(changes) { chatSettings = Object.assign({}, chatSettings, changes); writeStored('settings', chatSettings); }
+        function ready() { return !!(currentUid && window.onDataChanged && !sessionStorage.getItem('mcu_support')); }
+        function toast(text) { showToast(text, 'fas fa-check-circle text-green-400'); }
+        function failed(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); }
+        function addCoins(n) { save({ dailyCoins: (chatSettings.dailyCoins || 0) + n, dailySeen: (chatSettings.dailySeen || 0) + n }); }
+        function sheet(id, title, accent) {
+            document.getElementById(id)?.remove();
+            var back = el('div', 'position:fixed;inset:0;z-index:1000002;background:rgba(0,0,0,.9);display:flex;padding:12px;overflow-y:auto');
+            back.id = id; back.dir = 'rtl';
+            var card = el('div', 'margin:auto;width:100%;max-width:440px;box-sizing:border-box;flex-shrink:0;background:#141824;border:1px solid #334155;border-top:5px solid ' + accent + ';border-radius:20px;padding:18px;color:#fff;text-align:center');
+            var top = el('div', 'display:flex;align-items:center;gap:8px;margin-bottom:10px');
+            var close = btn('✕', '#1e293b', function () { back.remove(); }, 'width:36px;height:36px;padding:0;border-radius:50%;flex-shrink:0');
+            close.className = 'sheet-close';
+            top.append(el('h2', 'flex:1;font-size:21px;font-weight:900', title), close);
+            card.appendChild(top); back.appendChild(card); document.body.appendChild(back);
+            return { back: back, card: card };
+        }
+
+        // ---------- רצף ימים ----------
+        var PRIZES = [[3, 1], [7, 2], [14, 3], [30, 5]];
+        function dayKey(back) { var d = new Date(); d.setDate(d.getDate() - (back || 0)); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+        function updateStreak() {
+            if (!ready()) return;
+            var s = chatSettings.streak || {};
+            if (s.day === dayKey()) return;
+            var count = s.day === dayKey(1) ? (s.count || 0) + 1 : 1;
+            save({ streak: { day: dayKey(), count: count, best: Math.max(count, s.best || 0) } });
+            var paid = chatSettings.streakPaid || [];
+            PRIZES.forEach(function (p) {
+                if (count !== p[0] || paid.indexOf(p[0]) !== -1) return;
+                save({ streakPaid: paid.concat(p[0]) });
+                addCoins(p[1]);
+                toast('🔥 ' + count + ' ימים ברצף! קיבלתם ' + p[1] + ' מטבעות');
+            });
+        }
+        function openStreak() {
+            var s = chatSettings.streak || { count: 0, best: 0 }, v = sheet('streakSheet', '🔥 רצף ימים', '#f97316');
+            var size = Math.min(130, 60 + (s.count || 0) * 4);
+            var flame = el('div', 'font-size:' + size + 'px;line-height:1.2;filter:drop-shadow(0 0 24px #f97316);animation:exFlame 1.2s ease-in-out infinite', '🔥');
+            v.card.append(flame, el('div', 'font-size:54px;font-weight:900;color:#fbbf24', String(s.count || 0)),
+                el('div', 'font-weight:900;font-size:18px', 'ימים ברצף'), el('div', 'color:#94a3b8;font-weight:700;margin:4px 0 14px', 'השיא שלכם: ' + (s.best || 0) + ' · נכנסים כל יום כדי שהלהבה לא תכבה'));
+            PRIZES.forEach(function (p) {
+                var got = (chatSettings.streakPaid || []).indexOf(p[0]) !== -1;
+                var row = el('div', 'display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:10px 12px;border-radius:12px;font-weight:800;background:' + (got ? '#14351f' : '#0b0f19') + ';border:1px solid ' + (got ? '#22c55e' : '#1e293b'));
+                row.append(el('span', '', (got ? '✅ ' : '🔒 ') + p[0] + ' ימים'), el('span', 'color:#fbbf24', p[1] === 1 ? 'מטבע אחד' : p[1] + ' מטבעות'));
+                v.card.appendChild(row);
+            });
+        }
+
+        // ---------- מפת המסע ----------
+        function openMap() {
+            var key = currentCategory === 'upcoming' || currentCategory === 'ratings' ? 'mcu' : currentCategory;
+            var list = moviesData.filter(function (m) { return inList(m, key); });
+            if (key === 'spiderman') list.sort(function (a, b) { return spideyRank(a) - spideyRank(b); });
+            var seen = list.filter(function (m) { return watchedMovies.indexOf(m.id) !== -1; }).length;
+            var next = list.findIndex(function (m) { return watchedMovies.indexOf(m.id) === -1; });
+            var v = sheet('mapSheet', '🗺️ מפת המסע', '#38bdf8');
+            v.card.appendChild(el('div', 'font-weight:900;color:#fbbf24;margin-bottom:10px', 'עברתם ' + seen + ' מתוך ' + list.length + ' תחנות'));
+            var STEP = 112, XS = [50, 78, 50, 22];
+            var path = el('div', 'position:relative;height:' + (list.length * STEP + 30) + 'px;direction:ltr;border-radius:16px;background:radial-gradient(circle at 20% 10%,#1e3a8a55,transparent 40%),radial-gradient(circle at 80% 60%,#7f1d1d55,transparent 40%),#080b14;overflow:hidden');
+            var points = list.map(function (m, i) { return [XS[i % 4], i * STEP + 55]; });
+            var line = function (to, color, dash) {
+                var d = points.slice(0, to).map(function (p, i) {
+                    if (!i) return 'M' + p[0] + ' ' + p[1];
+                    var q = points[i - 1];
+                    return 'C' + q[0] + ' ' + (q[1] + STEP / 2) + ' ' + p[0] + ' ' + (p[1] - STEP / 2) + ' ' + p[0] + ' ' + p[1];
+                }).join('');
+                return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"' + (dash ? ' stroke-dasharray="3 12"' : '') + '/>';
+            };
+            path.innerHTML = '<svg viewBox="0 0 100 ' + (list.length * STEP + 30) + '" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">' +
+                line(list.length, '#475569', true) + line(next === -1 ? list.length : next + 1, '#fbbf24') + '</svg>';
+            var here = null;
+            list.forEach(function (m, i) {
+                var done = watchedMovies.indexOf(m.id) !== -1;
+                var stop = el('button', 'position:absolute;left:' + points[i][0] + '%;top:' + (points[i][1] - 34) + 'px;transform:translateX(-50%);width:120px;background:none;border:0;padding:0;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px');
+                stop.type = 'button'; stop.className = 'map-stop';
+                var ring = el('span', 'position:relative;display:flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:50%;background:#1e293b;font-size:24px;font-weight:900;border:4px solid ' + (done ? '#fbbf24' : i === next ? '#e62429' : '#475569') + (done ? ';box-shadow:0 0 16px #fbbf24' : ''));
+                ring.textContent = String(i + 1);
+                if (m.poster) { var img = el('img', 'position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover' + (done || i === next ? '' : ';filter:grayscale(1) brightness(.55)')); img.src = m.poster; img.alt = ''; img.onerror = function () { img.remove(); }; ring.appendChild(img); }
+                if (done) ring.appendChild(el('span', 'position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:50%;background:#16a34a;font-size:13px;display:flex;align-items:center;justify-content:center', '✓'));
+                stop.append(ring, el('span', 'font-size:11px;font-weight:800;line-height:1.2;direction:rtl;background:#0b0f19cc;border-radius:6px;padding:1px 5px', m.title));
+                if (i === next) {
+                    here = stop;
+                    var hero = el('span', 'position:absolute;top:-30px;font-size:13px;font-weight:900;background:#e62429;border-radius:99px;padding:3px 10px;white-space:nowrap;direction:rtl;animation:exHop 1s ease-in-out infinite', '🦸 אתם כאן');
+                    stop.appendChild(hero);
+                }
+                stop.onclick = function () { v.back.remove(); window.openModal(m.id); };
+                path.appendChild(stop);
+            });
+            v.card.appendChild(path);
+            if (next === -1 && list.length) v.card.appendChild(el('div', 'font-size:20px;font-weight:900;color:#4ade80;margin-top:12px', '🏆 סיימתם את כל המסע!'));
+            if (here) setTimeout(function () { here.scrollIntoView({ block: 'center' }); }, 60);
+        }
+
+        // ---------- האזור בראש הדף: כפתורים, לוח חדשות, אירוע, סקר, אתגר סודי ----------
+        function area() {
+            var node = document.getElementById('extrasArea');
+            if (node) return node;
+            var anchor = document.getElementById('progressBox');
+            if (!anchor) return null;
+            node = el('div', 'max-width:36rem;margin:12px auto 0;display:flex;flex-direction:column;gap:10px;text-align:center');
+            node.id = 'extrasArea'; node.dir = 'rtl';
+            anchor.after(node);
+            return node;
+        }
+        function panel(id, border) {
+            var box = el('div', 'box-sizing:border-box;width:100%;padding:14px;border-radius:16px;background:#141824;border:1px solid ' + border + ';color:#fff;overflow-wrap:anywhere');
+            box.id = id; return box;
+        }
+        var painted = '';
+        function paint() {
+            var node = area();
+            if (!node) return;
+            var live = state.event && state.event.until > Date.now();
+            var vote = chatSettings.vote || {};
+            var key = JSON.stringify([!!currentUid, (chatSettings.streak || {}).count, live && state.event.until, state.board && state.board.at, state.poll, vote, results, state.secret, chatSettings.secrets]);
+            if (key === painted && node.children.length) return;
+            painted = key;
+            node.replaceChildren();
+            if (!uid) return;
+            var bar = el('div', 'display:flex;justify-content:center;gap:8px;flex-wrap:wrap');
+            var flame = btn('🔥 ' + ((chatSettings.streak || {}).count || 0) + ' ימים ברצף', 'linear-gradient(90deg,#c2410c,#b91c1c)', openStreak); flame.id = 'streakBtn';
+            var map = btn('🗺️ מפת המסע', 'linear-gradient(90deg,#1d4ed8,#0e7490)', openMap); map.id = 'mapBtn';
+            bar.append(flame, map); node.appendChild(bar);
+            if (live) {
+                var ev = panel('eventBox', '#fbbf24');
+                ev.style.background = 'linear-gradient(90deg,#713f12,#7c2d12)';
+                ev.append(el('div', 'font-weight:900;font-size:18px', '🎉 מטבעות כפולים!'), el('div', 'font-weight:700;font-size:14px;color:#fde68a', 'באתגרים ובמתנה היומית, עד ' + new Date(state.event.until).toLocaleString('he-IL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })));
+                node.appendChild(ev);
+            }
+            var b = state.board;
+            if (b && (b.title || b.text || b.image)) {
+                var board = panel('boardBox', '#e62429');
+                board.appendChild(el('div', 'font-size:13px;font-weight:900;color:#f87171', '📌 לוח חדשות'));
+                if (b.title) board.appendChild(el('div', 'font-size:20px;font-weight:900;margin-top:4px', b.title));
+                if (/^data:image\//.test(b.image || '')) { var img = el('img', 'display:block;max-width:100%;max-height:260px;margin:8px auto 0;border-radius:12px'); img.src = b.image; img.alt = ''; board.appendChild(img); }
+                if (b.text) board.appendChild(el('div', 'white-space:pre-wrap;font-weight:700;margin-top:8px;color:#e2e8f0', b.text));
+                node.appendChild(board);
+            }
+            var p = state.poll;
+            if (p && p.id && Array.isArray(p.options)) {
+                var poll = panel('pollBox', '#a855f7');
+                poll.appendChild(el('div', 'font-size:13px;font-weight:900;color:#c084fc', '🗳️ סקר'));
+                poll.appendChild(el('div', 'font-size:18px;font-weight:900;margin:4px 0 8px', p.question));
+                var voted = vote.id === p.id;
+                if (voted && resultsFor !== p.id) loadResults(p);
+                var total = results ? results.reduce(function (a, n) { return a + n; }, 0) : 0;
+                p.options.forEach(function (option, i) {
+                    var share = voted && total ? Math.round(results[i] * 100 / total) : 0;
+                    var row = btn((voted && vote.choice === i ? '✓ ' : '') + option + (voted && total ? ' · ' + share + '%' : ''), voted ? 'linear-gradient(270deg,#7e22ce ' + share + '%,#1e293b ' + share + '%)' : '#334155', function () {
+                        if (voted) return;
+                        save({ vote: { id: p.id, choice: i } });
+                        window.publishStyle(window.myStyle());
+                        resultsFor = null; results = null;
+                        paint();
+                    }, 'display:block;width:100%;margin-top:6px');
+                    row.className = 'poll-option';
+                    poll.appendChild(row);
+                });
+                node.appendChild(poll);
+            }
+            var s = state.secret;
+            if (s && s.id) {
+                var found = (chatSettings.secrets || []).indexOf(s.id) !== -1;
+                var hunt = panel('huntBox', '#22c55e');
+                hunt.append(el('div', 'font-weight:900;font-size:17px', found ? '✅ מצאתם את הסמל הסודי!' : '🔍 אתגר סודי: סמל 🕷️ מתחבא באתר'));
+                if (!found) hunt.appendChild(el('div', 'font-weight:700;font-size:14px;color:#bbf7d0;margin-top:2px', (s.hint ? 'רמז: ' + s.hint + ' · ' : '') + 'פרס: ' + s.coins + (s.coins === 1 ? ' מטבע' : ' מטבעות')));
+                node.appendChild(hunt);
+            }
+        }
+        function loadResults(p) {
+            resultsFor = p.id;
+            window.readDirectory().then(function (people) {
+                var counts = p.options.map(function () { return 0; });
+                people.forEach(function (person) { var v = person.style && person.style.vote; if (v && v.id === p.id && counts[v.choice] !== undefined) counts[v.choice]++; });
+                // הקול שלי נספר גם אם עוד לא הגיע לענן
+                var mine = chatSettings.vote;
+                if (mine && mine.id === p.id && !people.some(function (x) { return x.uid === currentUid && x.style && x.style.vote && x.style.vote.id === p.id; })) counts[mine.choice]++;
+                results = counts; paint();
+            }).catch(function (error) { resultsFor = null; console.warn('poll', error.code); });
+        }
+        // הסמל המוחבא: המקום נקבע לפי מספר האתגר
+        function placeSecret() {
+            var s = state.secret, old = document.getElementById('secretSpot');
+            var found = !s || !s.id || !currentUid || (chatSettings.secrets || []).indexOf(s.id) !== -1;
+            if (found) { old?.remove(); return; }
+            if (old && old.dataset.id === String(s.id)) return;
+            old?.remove();
+            var spots = [document.querySelector('footer'), document.getElementById('categoryTabs'), document.getElementById('moviesGrid')].filter(Boolean);
+            var target = spots[s.id % spots.length];
+            var spot = el('button', 'display:block;background:none;border:0;cursor:pointer;font-size:19px;opacity:.6;padding:4px;margin:4px ' + (s.id % 2 ? 'auto 4px 14px' : '14px 4px auto'), '🕷️');
+            spot.type = 'button'; spot.id = 'secretSpot'; spot.dataset.id = s.id; spot.setAttribute('aria-label', 'הסמל הסודי');
+            spot.onclick = function () {
+                if ((chatSettings.secrets || []).indexOf(s.id) !== -1) return;
+                save({ secrets: (chatSettings.secrets || []).concat(s.id) });
+                addCoins(s.coins);
+                spot.remove(); paint();
+                var v = sheet('secretWin', '🎉 מצאתם!', '#22c55e');
+                v.card.append(el('div', 'font-size:80px', '🕷️'), el('div', 'font-size:20px;font-weight:900', 'קיבלתם ' + s.coins + (s.coins === 1 ? ' מטבע' : ' מטבעות')));
+            };
+            if (target.tagName === 'FOOTER') target.prepend(spot); else target.after(spot);
+        }
+        // אפקט על כל המסך, 4 שניות. לא חוסם לחיצות
+        function rain(kind) {
+            var wrap = el('div', 'position:fixed;inset:0;z-index:2147483000;pointer-events:none;overflow:hidden');
+            wrap.id = 'screenRain';
+            var inner = el('div', 'width:100%;height:100%');
+            inner.appendChild(el('div', 'position:absolute;left:50%;top:40%'));
+            wrap.appendChild(inner); document.body.appendChild(wrap);
+            window.playEffect(inner, kind);
+            setTimeout(function () { wrap.remove(); }, 4500);
+        }
+
+        // ---------- חיבור לענן ----------
+        window.extrasStart = function (user) {
+            stops.forEach(function (stop) { stop(); });
+            stops = []; uid = user; painted = ''; results = null; resultsFor = null;
+            state = { event: null, poll: null, board: null, secret: null, rain: null };
+            document.getElementById('secretSpot')?.remove();
+            window.setHonors(null);
+            if (!user) { paint(); return; }
+            ['event', 'poll', 'board', 'secret'].forEach(function (name) {
+                stops.push(window.sharedWatch(name, function (data) {
+                    if (name === 'poll' && (!data || !state.poll || data.id !== state.poll.id)) { results = null; resultsFor = null; }
+                    state[name] = data; paint(); placeSecret();
+                }));
+            });
+            stops.push(window.sharedWatch('honors', function (data) { window.setHonors(data); }));
+            stops.push(window.sharedWatch('items', function (data) { window.setCustomItems(data && data.list); painted = ''; paint(); }));
+            var last = null;
+            stops.push(window.sharedWatch('rain', function (data, fromCache) {
+                var first = last === null;
+                if (first && fromCache) return;
+                var at = (data && data.created) || 0;
+                if (at === last) return;
+                last = at;
+                if (!first && !document.hidden && Math.abs(Date.now() - at) < 120000) rain(data.kind);
+            }));
+        };
+        setInterval(function () { if (!uid) return; updateStreak(); paint(); placeSecret(); }, 1000);
+
+        // ---------- מטבעות כפולים ----------
+        function double() { return state.event && state.event.until > Date.now(); }
+        var oldWin = window.winDaily;
+        window.winDaily = function (coins, name) {
+            oldWin(double() ? coins * 2 : coins, name);
+            if (double()) toast('🎉 מטבעות כפולים!');
+        };
+        var oldGift = window.takeDailyGift;
+        window.takeDailyGift = function () {
+            var got = oldGift();
+            if (got && double()) { addCoins(1); toast('🎉 מטבעות כפולים: עוד מטבע אחד!'); }
+            return got;
+        };
+        var oldQuiz = window.saveQuiz;
+        window.saveQuiz = function (day, picks, win) {
+            var before = chatSettings.quizCoins || 0;
+            oldQuiz(day, picks, win);
+            if ((chatSettings.quizCoins || 0) > before && double()) { addCoins(1); toast('🎉 מטבעות כפולים: עוד מטבע אחד!'); }
+        };
+        window.doubleCoins = double;
+
+        // ---------- כלי המנהל ----------
+        function tools() { return isOwner && isAdminLoggedIn; }
+        function input(panel, placeholder, value, type) {
+            var n = panel.make(type === 'area' ? 'textarea' : 'input', 'width:100%;box-sizing:border-box;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            if (type && type !== 'area') n.type = type;
+            n.placeholder = placeholder || ''; n.value = value || '';
+            panel.body.appendChild(n); return n;
+        }
+        function label(panel, text) { panel.body.appendChild(panel.make('p', 'font-weight:800;margin:10px 0 0;color:#cbd5e1;overflow-wrap:anywhere', text)); }
+        function act(panel, text, color, promise, done, reopen) {
+            var node = panel.button(text, color, function () {
+                var job = promise();
+                if (!job) return;
+                node.disabled = true;
+                job.then(function () { toast(done); if (reopen) reopen(); else panel.modal.remove(); }).catch(function (error) { node.disabled = false; failed(error); });
+            });
+            panel.body.appendChild(node); return node;
+        }
+        function need(text) { showToast(text, 'fas fa-pen text-amber-400'); return null; }
+
+        function pollTool() {
+            var panel = adminWindow('🗳️ סקרים'), p = state.poll;
+            if (p && p.id) {
+                label(panel, 'הסקר הפעיל: ' + p.question);
+                var box = panel.make('div', 'margin-top:6px', 'טוען תוצאות...');
+                panel.body.appendChild(box);
+                window.readDirectory().then(function (people) {
+                    box.textContent = '';
+                    p.options.forEach(function (option, i) {
+                        var n = people.filter(function (x) { var v = x.style && x.style.vote; return v && v.id === p.id && v.choice === i; }).length;
+                        box.appendChild(panel.make('div', 'display:flex;justify-content:space-between;gap:8px;padding:8px 10px;background:#0b0f19;border-radius:8px;margin-bottom:4px;font-weight:800', option + ' — ' + n + ' קולות'));
+                    });
+                }).catch(function () { box.textContent = 'לא הצלחנו לטעון תוצאות'; });
+                var stop = act(panel, 'סגירת הסקר', '#7f1d1d', function () { return window.sharedSave('poll', { id: 0 }); }, 'הסקר נסגר');
+                stop.id = 'pollClose';
+                label(panel, 'או סקר חדש במקומו:');
+            }
+            var q = input(panel, 'השאלה'); q.id = 'pollQuestion'; q.maxLength = 120;
+            var opts = [1, 2, 3, 4].map(function (i) { var n = input(panel, 'תשובה ' + i + (i > 2 ? ' (לא חובה)' : '')); n.className = 'poll-input'; n.maxLength = 50; return n; });
+            act(panel, 'פרסום הסקר', '#7e22ce', function () {
+                var options = opts.map(function (n) { return n.value.trim(); }).filter(Boolean);
+                if (!q.value.trim() || options.length < 2) return need('כתבו שאלה ולפחות 2 תשובות');
+                return window.sharedSave('poll', { id: Date.now(), question: q.value.trim(), options: options });
+            }, 'הסקר פורסם').id = 'pollSend';
+        }
+        function eventTool() {
+            var panel = adminWindow('🎉 אירוע מטבעות כפולים');
+            if (double()) {
+                label(panel, 'האירוע פעיל עד ' + new Date(state.event.until).toLocaleString('he-IL'));
+                act(panel, 'עצירת האירוע', '#7f1d1d', function () { return window.sharedSave('event', { until: 0 }); }, 'האירוע נעצר').id = 'eventStop';
+            } else label(panel, 'כמה זמן המטבעות יהיו כפולים?');
+            [['שעה', 1], ['יום', 24], ['סוף שבוע (3 ימים)', 72], ['שבוע', 168]].forEach(function (x) {
+                var n = act(panel, x[0], '#b45309', function () { return window.sharedSave('event', { until: Date.now() + x[1] * 3600000 }); }, 'האירוע התחיל');
+                n.className = 'event-length';
+            });
+        }
+        function rainTool() {
+            var panel = adminWindow('🌧️ גשם על המסך');
+            label(panel, 'כל מי שמחובר עכשיו יראה את זה 4 שניות');
+            [['👑 זהב וקונפטי', 'crown'], ['❄️ שלג', 'snow'], ['🕷️ עכבישים', 'spiders'], ['💖 לבבות', 'hearts'], ['🛡️ מגנים', 'shields'], ['🌿 עלים', 'groot']].forEach(function (x) {
+                var n = panel.button(x[0], '#0e7490', function () {
+                    n.disabled = true;
+                    window.sharedSave('rain', { kind: x[1], created: Date.now() }).then(function () { toast('נשלח לכולם'); }).catch(failed).then(function () { setTimeout(function () { n.disabled = false; }, 4000); });
+                });
+                n.className = 'rain-kind'; panel.body.appendChild(n);
+            });
+        }
+        function titleTool() {
+            var panel = adminWindow('🏅 תואר אישי');
+            panel.users(function (user) {
+                var current = (window.honors().titles || {})[user.uid] || '';
+                panel.body.replaceChildren();
+                label(panel, 'תואר עבור ' + (user.name || user.email || 'ללא שם'));
+                var text = input(panel, 'למשל: 🦅 העין של הצוות', current); text.id = 'titleText'; text.maxLength = 30;
+                function write(value) {
+                    var h = window.honors(), titles = Object.assign({}, h.titles);
+                    if (value) titles[user.uid] = value; else delete titles[user.uid];
+                    return window.sharedSave('honors', { titles: titles, star: h.star || '' });
+                }
+                act(panel, 'שמירת התואר', '#15803d', function () { return text.value.trim() ? write(text.value.trim()) : need('כתבו תואר'); }, 'התואר ניתן').id = 'titleSave';
+                if (current) act(panel, 'הסרת התואר', '#7f1d1d', function () { return write(''); }, 'התואר הוסר');
+            });
+        }
+        function starTool() {
+            var panel = adminWindow('🏆 משתמש השבוע');
+            function write(value) { return window.sharedSave('honors', { titles: window.honors().titles || {}, star: value }); }
+            panel.users(function (user) {
+                write(user.uid).then(function () { panel.modal.remove(); toast('נבחר משתמש השבוע: ' + (user.name || user.email || '')); }).catch(failed);
+            });
+            if (window.honors().star) {
+                var clear = panel.button('ביטול הבחירה הנוכחית', '#7f1d1d', function () { write('').then(function () { panel.modal.remove(); toast('בוטל'); }).catch(failed); });
+                panel.body.before(clear);
+            }
+        }
+        function makerTool() {
+            var panel = adminWindow('🛒 יצרן פריטים'), list = window.customItems();
+            var KINDS = [['title', 'תואר'], ['color', 'צבע לשם'], ['frame', 'מסגרת'], ['theme', 'רקע לאתר']];
+            function select(options) {
+                var n = panel.make('select', 'width:100%;box-sizing:border-box;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+                options.forEach(function (o) { var x = panel.make('option', '', o[1]); x.value = o[0]; n.appendChild(x); });
+                panel.body.appendChild(n); return n;
+            }
+            var kind = select(KINDS); kind.id = 'makerKind';
+            var name = input(panel, 'שם הפריט'); name.id = 'makerName'; name.maxLength = 30;
+            var emoji = input(panel, 'אימוג׳י לתואר (לא חובה)'); emoji.maxLength = 4;
+            label(panel, 'צבע (לתואר לא חובה)');
+            var color = input(panel, '', '#22d3ee', 'color'); color.id = 'makerColor'; color.style.height = '48px';
+            var rarity = select([['common', 'רגיל · 2 מטבעות'], ['rare', 'נדיר · 4 מטבעות'], ['epic', 'אפי · 8 מטבעות'], ['legendary', 'אגדי · 13 מטבעות']]); rarity.id = 'makerRarity';
+            act(panel, 'הוספה לחנות', '#be185d', function () {
+                var text = name.value.trim();
+                if (!text) return need('כתבו שם לפריט');
+                if (list.length >= 60) return need('יש כבר 60 פריטים, מחקו כמה');
+                var item = { kind: kind.value, id: 'x' + Date.now(), name: kind.value === 'title' ? (emoji.value.trim() || '🏷️') + ' ' + text : text, color: color.value, rarity: rarity.value };
+                return window.sharedSave('items', { list: list.concat(item) });
+            }, 'הפריט נוסף לחנות', function () { panel.modal.remove(); }).id = 'makerSend';
+            if (list.length) label(panel, 'הפריטים שיצרתם:');
+            list.forEach(function (item) {
+                var del = panel.button('🗑 ' + item.name, '#1e293b', function () {
+                    if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'למחוק? מי שקנה יקבל את המטבעות בחזרה. לחצו שוב'; del.style.background = '#e62429'; return; }
+                    window.sharedSave('items', { list: list.filter(function (x) { return x.id !== item.id; }) }).then(function () { panel.modal.remove(); toast('נמחק'); }).catch(failed);
+                });
+                panel.body.appendChild(del);
+            });
+        }
+        function boardTool() {
+            var panel = adminWindow('📌 לוח חדשות'), b = state.board || {}, image = b.image || '';
+            label(panel, 'ההודעה נשארת בראש האתר עד שמורידים אותה');
+            var title = input(panel, 'כותרת', b.title); title.id = 'boardTitle'; title.maxLength = 60;
+            var text = input(panel, 'טקסט', b.text, 'area'); text.id = 'boardText'; text.rows = 4; text.maxLength = 500;
+            var file = input(panel, '', '', 'file'); file.accept = 'image/*'; file.id = 'boardFile';
+            var note = panel.make('p', 'font-weight:700;color:#94a3b8;margin-top:4px', image ? 'יש תמונה בלוח' : 'אפשר לצרף תמונה');
+            panel.body.appendChild(note);
+            file.onchange = function () {
+                var f = file.files[0];
+                if (!f) return;
+                var url = URL.createObjectURL(f), img = new Image();
+                img.onload = function () {
+                    var k = Math.min(1, 800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+                    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    image = c.toDataURL('image/jpeg', .72);
+                    URL.revokeObjectURL(url);
+                    note.textContent = '✅ התמונה מוכנה';
+                };
+                img.onerror = function () { note.textContent = 'לא הצלחנו לקרוא את התמונה'; };
+                img.src = url;
+            };
+            act(panel, 'פרסום בלוח', '#b91c1c', function () {
+                if (!title.value.trim() && !text.value.trim() && !image) return need('כתבו משהו או צרפו תמונה');
+                if (image.length > 600000) return need('התמונה גדולה מדי');
+                return window.sharedSave('board', { title: title.value.trim(), text: text.value.trim(), image: image, at: Date.now() });
+            }, 'פורסם').id = 'boardSend';
+            if (b.title || b.text || b.image) act(panel, 'הורדה מהאתר', '#334155', function () { return window.sharedSave('board', { title: '', text: '', image: '', at: Date.now() }); }, 'הלוח הוסר').id = 'boardRemove';
+        }
+        function secretTool() {
+            var panel = adminWindow('🔍 אתגר סודי'), s = state.secret;
+            label(panel, 'סמל 🕷️ יתחבא באתר. מי שמוצא אותו מקבל מטבעות, פעם אחת.');
+            var hint = input(panel, 'רמז (לא חובה)'); hint.id = 'secretHint'; hint.maxLength = 80;
+            var coins = input(panel, 'כמה מטבעות? (1 עד 10)', '3', 'number'); coins.id = 'secretCoins';
+            act(panel, 'להחביא', '#15803d', function () {
+                var n = Math.floor(Number(coins.value));
+                if (!(n >= 1 && n <= 10)) return need('כתבו מספר בין 1 ל-10');
+                return window.sharedSave('secret', { id: Date.now(), coins: n, hint: hint.value.trim() });
+            }, 'הסמל הוחבא').id = 'secretSend';
+            if (s && s.id) act(panel, 'ביטול האתגר הפעיל', '#7f1d1d', function () { return window.sharedSave('secret', { id: 0 }); }, 'האתגר בוטל');
+        }
+
+        window.addAdminTools = function (modal) {
+            var exit = modal.querySelector('#accessExit');
+            if (!exit) return;
+            var box = el('div', 'margin-top:16px;padding-top:12px;border-top:1px solid #334155');
+            box.appendChild(el('div', 'font-weight:900;color:#fbbf24;margin-bottom:8px', '✨ כלים חדשים'));
+            var grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:8px');
+            [['toolPoll', '🗳️ סקרים', '#7e22ce', pollTool], ['toolEvent', '🎉 מטבעות כפולים', '#b45309', eventTool],
+             ['toolRain', '🌧️ גשם על המסך', '#0e7490', rainTool], ['toolTitle', '🏅 תואר אישי', '#15803d', titleTool],
+             ['toolMaker', '🛒 יצרן פריטים', '#be185d', makerTool], ['toolBoard', '📌 לוח חדשות', '#b91c1c', boardTool],
+             ['toolStar', '🏆 משתמש השבוע', '#a16207', starTool], ['toolSecret', '🔍 אתגר סודי', '#166534', secretTool]].forEach(function (t) {
+                var n = btn(t[1], t[2], function () { if (!tools()) return; modal.remove(); t[3](); }, 'min-height:56px;font-size:14px');
+                n.id = t[0]; grid.appendChild(n);
+            });
+            box.appendChild(grid);
+            exit.before(box);
+        };
+
+        var style = document.createElement('style');
+        style.textContent = '@keyframes exFlame{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.08) rotate(2deg)}}@keyframes exHop{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}' +
+            '@keyframes exStar{0%,100%{box-shadow:0 0 0 3px #fbbf24,0 0 14px #fbbf24}50%{box-shadow:0 0 0 3px #fff3b0,0 0 30px 8px #f59e0b}}.star-glow{animation:exStar 1.8s ease-in-out infinite !important}' +
+            '@media (prefers-reduced-motion:reduce){#mapSheet *,#streakSheet *,.star-glow{animation:none!important}}';
+        document.head.appendChild(style);
+    })();
+    </script>
+    <script>
+        try { window.setCustomItems(JSON.parse(localStorage.getItem('mcu_custom_items') || '[]'), true); } catch (_) {}
+    </script>
     <script id="autoUpdate">
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'bd1965ceacca';
+        var VERSION = '4e360566e99d';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
