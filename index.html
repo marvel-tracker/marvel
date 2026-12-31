@@ -7846,7 +7846,7 @@
         /* כתר המייסד: כתר זהב אמיתי מעל התמונה, טבעת זהב ונצנוצים */
         .frame-crown { outline:2px solid #e62429 !important; animation:frameGold 2.4s ease-in-out infinite !important; }
         @keyframes frameGold { 0%,100% { border-color:#f59e0b; box-shadow:0 0 0 2px #7c2d12, 0 0 12px 3px #f59e0b; } 50% { border-color:#fef9c3; box-shadow:0 0 0 2px #7c2d12, 0 0 24px 9px #fde047; } }
-        .crown-deco { position:absolute; pointer-events:none; z-index:5; line-height:0; }
+        .crown-deco { position:absolute; pointer-events:none; z-index:1; line-height:0; }
         .crown-deco svg { width:100%; height:auto; overflow:visible; filter:drop-shadow(0 0 6px #fbbf24) drop-shadow(0 3px 3px #000a); animation:crownFloat 2.6s ease-in-out infinite; }
         .crown-deco .spark { transform-box:fill-box; transform-origin:center; animation:crownSpark 1.6s ease-in-out infinite; }
         @keyframes crownFloat { 0%,100% { transform:translateY(0) rotate(-3deg); } 50% { transform:translateY(-6%) rotate(3deg); } }
@@ -8978,7 +8978,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'a1a387ec0420';
+        var VERSION = '6d15783196df';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
