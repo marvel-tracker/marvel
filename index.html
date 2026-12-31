@@ -1384,7 +1384,7 @@
             chatSettings = Object.assign({}, chatSettings, { coinsSeen: (chatSettings.coins || []).length });
             writeStored('settings', chatSettings);
         };
-        var INTRO_ROUND = 3; // להעלות במספר = כולם רואים שוב את הכניסה הראשונה
+        var INTRO_ROUND = 4; // להעלות במספר = כולם רואים שוב את הכניסה הראשונה
         window.introSeen = function() { return (chatSettings.introRound || 0) >= INTRO_ROUND; };
         // מתנת הצטרפות: מטבע אחד בכל סבב כניסה ראשונה
         window.giveWelcomeCoin = function() {
@@ -6358,6 +6358,169 @@
     </script>
 
 
+    <!-- מנוע תלת־ממד קטן לאנימציות המתנה, הסרט והמספריים -->
+    <script>
+    window.gl3 = (function () {
+        var VS = 'attribute vec3 p,n;uniform mat4 M,VP;varying vec3 W,N,L;void main(){vec4 w=M*vec4(p,1.);W=w.xyz;N=mat3(M)*n;L=p;gl_Position=VP*w;}';
+        var FS = 'precision highp float;varying vec3 W,N,L;uniform vec3 C,CAM;uniform float METAL,SHINE,ALPHA,MODE,WEAVE,GRAIN;' +
+            'float h(vec3 q){return fract(sin(dot(q,vec3(12.9,78.2,37.7)))*43758.5);}' +
+            // סביבה של אולפן צילום: תקרה בהירה ושני חלונות אור, כדי שמתכת תיראה מתכת
+            'vec3 env(vec3 r){vec3 c=mix(vec3(.05,.035,.03),vec3(.55,.56,.6),smoothstep(-.55,.75,r.y));' +
+            'c+=vec3(2.3,2.15,1.9)*smoothstep(.86,.99,dot(r,normalize(vec3(-.55,.62,.55))));c+=vec3(.9,1.,1.25)*smoothstep(.88,.995,dot(r,normalize(vec3(.8,.2,.5))));' +
+            'c+=vec3(.8,.6,.4)*smoothstep(.9,1.,dot(r,normalize(vec3(.1,-.3,.95))));c+=vec3(.5)*pow(max(0.,sin(r.x*9.+r.y*3.)),12.)*.5;return c;}' +
+            'void main(){if(MODE>1.5){float d=length(L.xz);gl_FragColor=vec4(0.,0.,0.,ALPHA*smoothstep(1.,.15,d));return;}' +
+            'if(MODE>.5){gl_FragColor=vec4(0.,0.,0.,ALPHA);return;}' +
+            'vec3 nn=normalize(N),V=normalize(CAM-W);if(dot(nn,V)<0.)nn=-nn;' +
+            'if(WEAVE>0.){float a=sin((L.x+L.y+L.z)*WEAVE),b=sin((L.x-L.y-L.z)*WEAVE);nn=normalize(nn+vec3(a,b,a*b)*.045);}' +
+            'vec3 base=C*C;if(GRAIN>0.)base*=.9+.2*h(floor(L*GRAIN));' +
+            'vec3 k=normalize(vec3(-.45,.75,.6)),f=normalize(vec3(.8,.15,.45));' +
+            'float dk=max(dot(nn,k)*.8+.2,0.),df=max(dot(nn,f),0.);' +
+            'vec3 H=normalize(k+V),H2=normalize(f+V);float s=pow(max(dot(nn,H),0.),SHINE)+.45*pow(max(dot(nn,H2),0.),SHINE*.6);' +
+            'float fr=pow(1.-max(dot(nn,V),0.),4.);vec3 R=reflect(-V,nn);' +
+            'vec3 col=base*(.1+.85*dk*dk+.25*df)*(1.-METAL*.85)+mix(vec3(.22),base*2.2,METAL)*s*(.5+SHINE/90.)+env(R)*mix(vec3(.03+.22*fr),base*1.15,METAL)+base*fr*.5;' +
+            'col=col/(col*.4+.86);gl_FragColor=vec4(pow(col,vec3(1./2.2)),1.)*ALPHA;}';
+
+        function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+        function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+        function norm(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+        // מטריצות 4x4 לפי עמודות
+        function mul() {
+            var r = arguments[0];
+            for (var a = 1; a < arguments.length; a++) {
+                var b = arguments[a], o = new Array(16);
+                for (var c = 0; c < 4; c++) for (var w = 0; w < 4; w++) o[c * 4 + w] = r[w] * b[c * 4] + r[4 + w] * b[c * 4 + 1] + r[8 + w] * b[c * 4 + 2] + r[12 + w] * b[c * 4 + 3];
+                r = o;
+            }
+            return r;
+        }
+        var M = {
+            id: function () { return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; },
+            move: function (x, y, z) { return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]; },
+            size: function (x, y, z) { return [x, 0, 0, 0, 0, y === undefined ? x : y, 0, 0, 0, 0, z === undefined ? x : z, 0, 0, 0, 0, 1]; },
+            rx: function (a) { var c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; },
+            ry: function (a) { var c = Math.cos(a), s = Math.sin(a); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; },
+            rz: function (a) { var c = Math.cos(a), s = Math.sin(a); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; }
+        };
+        // רשת מתוך פונקציה f(u,v) שמחזירה נקודה; הנורמלים מחושבים מהשכנים
+        function grid(nu, nv, f) {
+            var P = [], N = [], I = [], i, j;
+            for (j = 0; j <= nv; j++) for (i = 0; i <= nu; i++) P.push(f(i / nu, j / nv));
+            function at(i, j) { return P[j * (nu + 1) + i]; }
+            for (j = 0; j <= nv; j++) for (i = 0; i <= nu; i++) N.push(norm(cross(sub(at(Math.min(nu, i + 1), j), at(Math.max(0, i - 1), j)), sub(at(i, Math.min(nv, j + 1)), at(i, Math.max(0, j - 1))))));
+            for (j = 0; j < nv; j++) for (i = 0; i < nu; i++) { var a = j * (nu + 1) + i; I.push(a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1); }
+            return { p: P, n: N, i: I };
+        }
+        function join(list) {
+            var out = { p: [], n: [], i: [] };
+            list.forEach(function (m) { var base = out.p.length; out.p = out.p.concat(m.p); out.n = out.n.concat(m.n); m.i.forEach(function (i) { out.i.push(i + base); }); });
+            return out;
+        }
+        // תיבה עם פינות מעוגלות: הנורמלים המדויקים נותנים ברק לאורך הקצוות
+        function box(w, h, d, r) {
+            var half = [w / 2, h / 2, d / 2], faces = [];
+            r = Math.min(r, w / 2, h / 2, d / 2);
+            [[0, 1, 2], [1, 2, 0], [2, 0, 1]].forEach(function (ax) {
+                [1, -1].forEach(function (side) {
+                    function steps(k) { var e = half[k] - r; return [-half[k], -e - r * .65, -e, 0, e, e + r * .65, half[k]]; }
+                    var us = steps(ax[0]), vs = steps(ax[1]), m = { p: [], n: [], i: [] };
+                    vs.forEach(function (v) { us.forEach(function (u) {
+                        var q = [0, 0, 0]; q[ax[0]] = u; q[ax[1]] = v; q[ax[2]] = side * half[ax[2]];
+                        var inner = q.map(function (x, k) { return Math.max(-half[k] + r, Math.min(half[k] - r, x)); });
+                        var n = norm(sub(q, inner));
+                        m.n.push(n); m.p.push([inner[0] + n[0] * r, inner[1] + n[1] * r, inner[2] + n[2] * r]);
+                    }); });
+                    for (var j = 0; j < 6; j++) for (var i = 0; i < 6; i++) { var a = j * 7 + i; m.i.push(a, a + 1, a + 8, a, a + 8, a + 7); }
+                    faces.push(m);
+                });
+            });
+            return join(faces);
+        }
+        // גוף סיבוב (עמודים וכדורים): פרופיל של [רדיוס, גובה]
+        function lathe(profile) {
+            return grid(32, profile.length - 1, function (u, v) { var q = profile[Math.round(v * (profile.length - 1))], a = -u * Math.PI * 2; return [Math.cos(a) * q[0], q[1], Math.sin(a) * q[0]]; });
+        }
+        // צינור לאורך עקומה (ידיות המספריים)
+        function tube(point, radius, segments, closed) {
+            return grid(segments, 14, function (u, v) {
+                var c = point(u), t = norm(sub(point(closed ? (u + .002) % 1 : Math.min(1, u + .002)), point(closed ? (u + .998) % 1 : Math.max(0, u - .002))));
+                var s = norm(cross(t, [0, 0, 1])), b = cross(t, s), a = v * Math.PI * 2;
+                return [c[0] + (s[0] * Math.cos(a) + b[0] * Math.sin(a)) * radius, c[1] + (s[1] * Math.cos(a) + b[1] * Math.sin(a)) * radius, c[2] + (s[2] * Math.cos(a) + b[2] * Math.sin(a)) * radius];
+            });
+        }
+        // להב: שני קווי מתאר (אחורי וחד) עם שדרה מורמת באמצע, כך שנוצרות שתי פאות שמחזירות אור
+        function blade(rows, thick) {
+            var lines = rows.map(function (r) { return { y: r[0], a: r[1], ridge: r[2], b: r[3] }; }), faces = [];
+            function face(k1, z1, k2, z2) {
+                var m = { p: [], n: [], i: [] };
+                for (var i = 0; i < lines.length - 1; i++) {
+                    var q = [[lines[i][k1], lines[i].y, z1], [lines[i][k2], lines[i].y, z2], [lines[i + 1][k2], lines[i + 1].y, z2], [lines[i + 1][k1], lines[i + 1].y, z1]];
+                    var n = norm(cross(sub(q[2], q[0]), sub(q[3], q[1]))), base = m.p.length;
+                    q.forEach(function (x) { m.p.push(x); m.n.push(n); });
+                    m.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+                }
+                faces.push(m);
+            }
+            face('a', 0, 'ridge', thick); face('ridge', thick, 'b', 0); face('a', -thick * .4, 'b', -thick * .4); face('a', -thick * .4, 'a', 0); face('b', 0, 'b', -thick * .4);
+            return join(faces);
+        }
+
+        function create(canvas) {
+            var gl = null;
+            try { gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: true }); } catch (error) { gl = null; }
+            if (!gl) return null;
+            function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; } return s; }
+            var vs = shader(gl.VERTEX_SHADER, VS), fs = shader(gl.FRAGMENT_SHADER, FS), prog = gl.createProgram();
+            if (!vs || !fs) return null;
+            gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+            if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+            gl.useProgram(prog);
+            var U = {};
+            ['M', 'VP', 'C', 'CAM', 'METAL', 'SHINE', 'ALPHA', 'MODE', 'WEAVE', 'GRAIN'].forEach(function (k) { U[k] = gl.getUniformLocation(prog, k); });
+            var P = gl.getAttribLocation(prog, 'p'), N = gl.getAttribLocation(prog, 'n');
+            gl.enableVertexAttribArray(P); gl.enableVertexAttribArray(N);
+            gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            function flat(a) { var f = new Float32Array(a.length * 3); a.forEach(function (v, i) { f[i * 3] = v[0]; f[i * 3 + 1] = v[1]; f[i * 3 + 2] = v[2]; }); return f; }
+            function mesh(data, live) {
+                var m = { vp: gl.createBuffer(), vn: gl.createBuffer(), vi: gl.createBuffer() };
+                m.set = function (d) {
+                    var how = live ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW;
+                    gl.bindBuffer(gl.ARRAY_BUFFER, m.vp); gl.bufferData(gl.ARRAY_BUFFER, flat(d.p), how);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, m.vn); gl.bufferData(gl.ARRAY_BUFFER, flat(d.n), how);
+                    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.vi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(d.i), how);
+                    m.count = d.i.length;
+                };
+                m.set(data);
+                return m;
+            }
+            return {
+                gl: gl, mesh: mesh,
+                camera: function (fov, aspect, eye, look, far) {
+                    var z = norm(sub(eye, look)), x = norm(cross([0, 1, 0], z)), y = cross(z, x), f = 1 / Math.tan(fov / 2), near = far / 200;
+                    var view = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -(x[0] * eye[0] + x[1] * eye[1] + x[2] * eye[2]), -(y[0] * eye[0] + y[1] * eye[1] + y[2] * eye[2]), -(z[0] * eye[0] + z[1] * eye[1] + z[2] * eye[2]), 1];
+                    var proj = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0];
+                    gl.uniformMatrix4fv(U.VP, false, mul(proj, view));
+                    gl.uniform3fv(U.CAM, eye);
+                },
+                clear: function () { gl.viewport(0, 0, canvas.width, canvas.height); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); },
+                // look: {c: צבע, metal, shine, weave, grain, alpha, mode: 1 צל שטוח, 2 כתם צל רך}
+                draw: function (m, model, look) {
+                    var mode = look.mode || 0;
+                    gl.depthMask(!mode);
+                    gl.uniformMatrix4fv(U.M, false, model);
+                    gl.uniform3fv(U.C, look.c || [0, 0, 0]);
+                    gl.uniform1f(U.METAL, look.metal || 0); gl.uniform1f(U.SHINE, look.shine || 30); gl.uniform1f(U.WEAVE, look.weave || 0); gl.uniform1f(U.GRAIN, look.grain || 0);
+                    gl.uniform1f(U.ALPHA, look.alpha === undefined ? 1 : look.alpha); gl.uniform1f(U.MODE, mode);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, m.vp); gl.vertexAttribPointer(P, 3, gl.FLOAT, false, 0, 0);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, m.vn); gl.vertexAttribPointer(N, 3, gl.FLOAT, false, 0, 0);
+                    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.vi); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+                },
+                free: function () { var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); }
+            };
+        }
+        return { create: create, M: M, mul: mul, box: box, grid: grid, lathe: lathe, tube: tube, blade: blade, join: join, norm: norm };
+    })();
+    </script>
+
     <!-- כניסה ראשונה (ברכה, פתיחת האתר) והודעה גדולה לכולם -->
     <script>
     (function () {
@@ -6385,7 +6548,7 @@
             if (parent) parent.appendChild(node);
             return node;
         }
-        window.giftBox = function (paint) {
+        function cssGiftBox(paint) {
             var W = 140, H = 100, LID = 30, L = 154;
             var c = paint === 'pink' ? ['#f472b6', '#db2777', '#831843'] : ['#ef4444', '#c01a1f', '#6d0a0d'];
             var node = make('div', 'position:relative;width:220px;height:190px;margin:0 auto;perspective:700px');
@@ -6459,6 +6622,122 @@
                     node.appendChild(bit);
                     var x = (Math.random() - .5) * 280, y = -60 - Math.random() * 130;
                     bit.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + x * .7 + 'px,' + y + 'px) rotate(260deg)', opacity: 1, offset: .5 }, { transform: 'translate(' + x + 'px,' + (y + 190) + 'px) rotate(600deg)', opacity: 0 }], { duration: 1300 + Math.random() * 600, delay: delay + 900, easing: 'cubic-bezier(.2,.6,.6,1)' });
+                }
+            }
+            return { node: node, open: open };
+        }
+
+        // קופסת מתנה בתלת־ממד: סאטן מבריק, סרט זהב ממתכת, פפיון, נייר עטיפה בפנים ומכסה שנוחת על הרצפה
+        window.giftBox = function (paint) {
+            var T = window.gl3, canvas = document.createElement('canvas');
+            canvas.style.cssText = 'position:absolute;left:-60px;top:-90px;width:340px;height:300px;pointer-events:none';
+            var R = T && T.create(canvas);
+            if (!R) return cssGiftBox(paint);
+            var ratio = Math.min(2, window.devicePixelRatio || 1);
+            canvas.width = 340 * ratio; canvas.height = 300 * ratio;
+            var node = make('div', 'position:relative;width:220px;height:190px;margin:0 auto');
+            node.className = 'gift-box';
+            var light = make('div', 'position:absolute;left:46px;right:46px;bottom:88px;height:160px;opacity:0;pointer-events:none;transform-origin:bottom;background:linear-gradient(to top,rgba(255,236,160,.95),rgba(255,220,120,0));clip-path:polygon(20% 100%,80% 100%,100% 0,0 0);filter:blur(8px)');
+            node.append(canvas, light);
+            var M = T.M, mul = T.mul;
+            var satin = paint === 'pink' ? [.86, .13, .45] : [.79, .045, .07];
+            var SATIN = { c: satin, shine: 26, weave: 150 }, INSIDE = { c: [satin[0] * .55, satin[1] * .5, satin[2] * .55], shine: 8, weave: 90 };
+            var GOLD = { c: [.96, .74, .26], metal: .9, shine: 55, grain: 60 }, TISSUE = { c: [1, .93, .76], shine: 12 };
+            var H = 1.3, W = 1.9, t = .09;
+            var walls = [
+                [R.mesh(T.box(W, H, t, .04)), M.move(0, H / 2, W / 2 - t / 2)], [R.mesh(T.box(W, H, t, .04)), M.move(0, H / 2, -W / 2 + t / 2)],
+                [R.mesh(T.box(t, H, W, .04)), M.move(W / 2 - t / 2, H / 2, 0)], [R.mesh(T.box(t, H, W, .04)), M.move(-W / 2 + t / 2, H / 2, 0)]];
+            var floorBox = R.mesh(T.box(W - .02, t, W - .02, .02));
+            var bandZ = R.mesh(T.box(.3, H + .012, t * .6, .012)), bandX = R.mesh(T.box(t * .6, H + .012, .3, .012));
+            var LW = 2.04, LH = .42;
+            var lidTop = R.mesh(T.box(LW, .12, LW, .06)), lidSide = R.mesh(T.box(LW, LH, t, .04)), lidSide2 = R.mesh(T.box(t, LH, LW, .04));
+            var lidBandA = R.mesh(T.box(.3, .135, LW + .025, .03)), lidBandB = R.mesh(T.box(LW + .025, .138, .3, .03));
+            var skirtA = R.mesh(T.box(.3, LH, t * .6, .012)), skirtB = R.mesh(T.box(t * .6, LH, .3, .012));
+            // לולאות הפפיון וזנבות: רצועות שמתעקלות בתלת־ממד
+            var loop = R.mesh(T.grid(40, 8, function (u, v) {
+                var a = u * Math.PI * 2, s = (1 - Math.cos(a)) / 2, wide = .1 + .24 * Math.pow(s, .7), k = v - .5;
+                return [s * .82, Math.sin(a) * .27 * Math.pow(s, .45) + s * .2 + Math.cos(k * Math.PI) * .035, k * wide * 2 * (.75 + .25 * s)];
+            }));
+            var tail = R.mesh(T.grid(20, 8, function (u, v) {
+                var k = v - .5, wide = .11 + u * .08, notch = u > .99 ? (Math.abs(k) < .2 ? -.1 : 0) : 0;
+                return [u * .86 + notch, .1 - u * u * .1 + Math.sin(u * 7) * .03 + Math.cos(k * Math.PI) * .03, k * wide * 2];
+            }));
+            var knot = R.mesh(T.box(.26, .2, .27, .09));
+            var paper = R.mesh(T.grid(16, 16, function (u, v) {
+                var x = (u - .5) * 1.7, z = (v - .5) * 1.7;
+                return [x, Math.sin(x * 9 + z * 4) * .07 + Math.sin(z * 11 - x * 3) * .06 + (x * x + z * z) * .12, z];
+            }));
+            var disc = R.mesh({ p: [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], n: [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]], i: [0, 2, 1, 0, 3, 2] });
+
+            var began = 0, openAt = Infinity, stopped = false;
+            function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+            function track(x, keys) {
+                for (var i = 1; i < keys.length; i++) if (x < keys[i][0]) return keys[i - 1][1] + (keys[i][1] - keys[i - 1][1]) * ease((x - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
+                return keys[keys.length - 1][1];
+            }
+            function draw(time) {
+                var age = time - began, o = time - openAt; // o: כמה זמן עבר מתחילת הפתיחה
+                R.clear();
+                R.camera(.5, 340 / 300, [0, 4.5, 8.7], [0, .72, 0], 40);
+                var turn = -.55 - (1 - ease(age / 1300)) * .9;
+                var shake = o > 0 && o < 800 ? Math.sin(o / 38) * .07 * ease(o / 500) : 0;
+                var squash = o > 0 ? track(o, [[0, 1], [620, 1], [790, .84], [920, 1.12], [1060, .97], [1200, 1]]) : 1;
+                var jump = o > 0 ? track(o, [[0, 0], [790, 0], [930, .18], [1150, 0]]) : 0;
+                var world = mul(M.ry(turn));
+                var body = mul(world, M.move(0, jump, 0), M.rz(shake), M.size(2 - squash, squash, 2 - squash));
+                R.draw(disc, mul(world, M.move(0, 0, 0), M.size(1.75, 1, 1.75)), { mode: 2, alpha: .75 });
+                walls.forEach(function (w, i) { R.draw(w[0], mul(body, w[1]), SATIN); });
+                walls.forEach(function (w, i) { var in_ = [M.move(0, 0, -.052), M.move(0, 0, .052), M.move(-.052, 0, 0), M.move(.052, 0, 0)][i]; R.draw(w[0], mul(body, in_, w[1], M.size(.95, .99, .95)), INSIDE); });
+                R.draw(floorBox, mul(body, M.move(0, .06, 0)), INSIDE);
+                R.draw(paper, mul(body, M.move(0, H * .8, 0)), TISSUE);
+                R.draw(bandZ, mul(body, M.move(0, H / 2, W / 2)), GOLD); R.draw(bandZ, mul(body, M.move(0, H / 2, -W / 2)), GOLD);
+                R.draw(bandX, mul(body, M.move(W / 2, H / 2, 0)), GOLD); R.draw(bandX, mul(body, M.move(-W / 2, H / 2, 0)), GOLD);
+
+                // המכסה: על הקופסה, עף ומסתובב, נוחת לידה וקופץ
+                var f = o - 760, lx = 0, ly = H + .02, lz = 0, ax = 0, ay = 0, az = 0;
+                if (f > 0) {
+                    lx = track(f, [[0, 0], [380, .2], [760, 1.72], [1500, 1.72]]);
+                    ly = track(f, [[0, H + .02], [360, H + 1.35], [760, .5], [900, .82], [1050, .5], [1160, .6], [1260, .5]]);
+                    lz = track(f, [[0, 0], [760, .55]]);
+                    ax = track(f, [[0, 0], [360, -.65], [760, .16], [900, -.05], [1050, .16]]);
+                    ay = track(f, [[0, 0], [760, .7]]);
+                    az = track(f, [[0, 0], [360, .25], [760, -.42], [900, -.2], [1050, -.42], [1160, -.34], [1260, -.4]]);
+                }
+                var lid = f > 0 ? mul(world, M.move(lx, ly, lz), M.ry(ay), M.rz(az), M.rx(ax)) : mul(body, M.move(0, H + .02, 0));
+                if (f > 500) R.draw(disc, mul(world, M.move(lx, .005, lz), M.size(1.5, 1, 1.5)), { mode: 2, alpha: .6 * ease((f - 500) / 300) });
+                R.draw(lidTop, mul(lid, M.move(0, .06, 0)), SATIN);
+                [LW / 2 - t / 2, -LW / 2 + t / 2].forEach(function (s) { R.draw(lidSide, mul(lid, M.move(0, -LH / 2 + .09, s)), SATIN); R.draw(lidSide2, mul(lid, M.move(s, -LH / 2 + .09, 0)), SATIN); });
+                R.draw(lidBandA, mul(lid, M.move(0, .062, 0)), GOLD); R.draw(lidBandB, mul(lid, M.move(0, .062, 0)), GOLD);
+                [1, -1].forEach(function (s) { R.draw(skirtA, mul(lid, M.move(0, -LH / 2 + .09, s * (LW / 2))), GOLD); R.draw(skirtB, mul(lid, M.move(s * (LW / 2), -LH / 2 + .09, 0)), GOLD); });
+                var bow = mul(lid, M.move(0, .16, 0), M.ry(-turn + .06));
+                [0, Math.PI].forEach(function (a, i) { R.draw(loop, mul(bow, M.ry(a), M.rz(.1), M.move(.04, .04, 0)), GOLD); R.draw(tail, mul(bow, M.ry(a - (i ? -.75 : .75) - Math.PI / 2 * 0), M.ry(i ? .12 : -.12), M.move(.05, -.02, 0)), GOLD); });
+                R.draw(knot, mul(bow, M.move(0, .11, 0)), GOLD);
+            }
+            function frame(now) {
+                if (stopped) return;
+                if (!node.isConnected) {
+                    if (began && now - began > 1500) { stopped = true; R.free(); return; }
+                    requestAnimationFrame(frame);
+                    return;
+                }
+                if (!began) began = now;
+                var time = still() ? (openAt === Infinity ? began + 5000 : openAt + 5000) : now;
+                draw(time);
+                var busy = !still() && (time - began < 1400 || (openAt !== Infinity && time - openAt < 2600));
+                if (busy || openAt === Infinity) requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+            function open(delay) {
+                openAt = performance.now() + delay - (still() ? 5000 : 0);
+                light.style.opacity = '.45';
+                requestAnimationFrame(frame);
+                if (still()) return;
+                light.animate([{ opacity: 0, transform: 'scaleY(.1)' }, { opacity: 1, transform: 'scaleY(1)', offset: .4 }, { opacity: .45, transform: 'scaleY(1)' }], { duration: 1700, delay: delay + 850, fill: 'backwards' });
+                for (var i = 0; i < 34; i++) {
+                    var bit = make('span', 'position:absolute;left:110px;top:92px;width:' + (4 + i % 3 * 3) + 'px;height:' + (4 + i % 4 * 2) + 'px;border-radius:' + (i % 3 ? '2px' : '50%') + ';opacity:0;pointer-events:none;background:' + ['#fbbf24', '#fde68a', paint === 'pink' ? '#f472b6' : '#ef4444', '#fff'][i % 4]);
+                    node.appendChild(bit);
+                    var x = (Math.random() - .5) * 300, y = -70 - Math.random() * 130;
+                    bit.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + x * .7 + 'px,' + y + 'px) rotate(260deg)', opacity: 1, offset: .5 }, { transform: 'translate(' + x + 'px,' + (y + 200) + 'px) rotate(640deg)', opacity: 0 }], { duration: 1300 + Math.random() * 700, delay: delay + 920, easing: 'cubic-bezier(.2,.6,.6,1)' });
                 }
             }
             return { node: node, open: open };
@@ -6555,7 +6834,7 @@
         };
 
         // שלב 3: סרט סאטן שמתנהג כמו בד אמיתי, מספריים ממתכת, גזירה ונפילה
-        function cut(screen, done) {
+        function cut2d(screen, done) {
             screen.replaceChildren();
             screen.style.padding = '0';
             screen.style.overflow = 'hidden';
@@ -6736,6 +7015,148 @@
                 requestAnimationFrame(frame);
             })(start);
             setTimeout(finish, 8000); // אם הדפדפן עצר את הציור (למשל עברו ללשונית אחרת)
+        }
+
+        // אותו טקס גזירה בתלת־ממד: בד סאטן עם קפלים, עמודי פליז ומספריים ממתכת
+        function cut(screen, done) {
+            var T = window.gl3, canvas = make('canvas', 'display:block;width:100%;height:100%');
+            var R = !still() && T && T.create(canvas);
+            if (!R) { cut2d(screen, done); return; }
+            screen.replaceChildren(canvas);
+            screen.style.padding = '0';
+            screen.style.overflow = 'hidden';
+            canvas.id = 'ribbonScene';
+            canvas.style.background = 'radial-gradient(ellipse at 50% 42%,rgba(255,220,170,.2) 0,rgba(0,0,0,.45) 60%,rgba(0,0,0,.75) 100%)';
+            var closed = false;
+            function finish() { if (closed || !screen.isConnected) return; closed = true; R.free(); screen.remove(); done(); }
+            var W = screen.clientWidth, H = screen.clientHeight, ratio = Math.min(2, window.devicePixelRatio || 1);
+            canvas.width = W * ratio; canvas.height = H * ratio;
+            var M = T.M, mul = T.mul, fov = .5, far = H / 2 / Math.tan(fov / 2);
+            var mid = W / 2, y = H * .43, post = Math.max(26, W * .07), tall = W > 700 ? 66 : 50, size = W > 700 ? 1.5 : 1.1, floor = Math.min(H - 30, y + H * .34);
+            // מפיקסלים על המסך לעולם התלת־ממדי (במישור האמצעי זה אחד לאחד)
+            function X(x) { return x - mid; }
+            function Y(v) { return H / 2 - v; }
+            var N = 40, span = W - post * 2, step = span / N;
+            var top = [], low = [];
+            for (var i = 0; i <= N; i++) {
+                var x = W - post - i * step, dip = Math.sin(i / N * Math.PI) * Math.min(28, W * .045);
+                top.push({ x: x, y: y + dip, px: x, py: y + dip, pin: i === 0 || i === N });
+                low.push({ x: x, y: y + tall + dip, px: x, py: y + tall + dip, pin: i === 0 || i === N });
+            }
+            var links = [];
+            function link(a, b, col, k) { links.push({ a: a, b: b, len: Math.hypot(a.x - b.x, a.y - b.y), col: col, k: k }); }
+            for (var j = 0; j <= N; j++) {
+                link(top[j], low[j], -1, 1);
+                if (j === N) break;
+                link(top[j], top[j + 1], j, 1); link(low[j], low[j + 1], j, 1);
+                link(top[j], low[j + 1], j, .6); link(low[j], top[j + 1], j, .6);
+            }
+            var CUT = N / 2 | 0, snipped = false, since = 0;
+            function physics(t) {
+                top.concat(low).forEach(function (p, n) {
+                    if (p.pin) return;
+                    var vx = (p.x - p.px) * .985, vy = (p.y - p.py) * .985;
+                    p.px = p.x; p.py = p.y;
+                    p.x += vx + Math.sin(t / 420 + (n % (N + 1)) * .45) * .012;
+                    p.y += vy + .22;
+                    if (p.y > floor - 8) { p.y = floor - 8; p.px = p.x - vx * .4; }
+                });
+                for (var r = 0; r < 16; r++) links.forEach(function (l) {
+                    if (snipped && l.col === CUT) return;
+                    var dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.hypot(dx, dy) || .001, f = (d - l.len) / d * .5 * l.k;
+                    if (!l.a.pin) { l.a.x += dx * f; l.a.y += dy * f; }
+                    if (!l.b.pin) { l.b.x -= dx * f; l.b.y -= dy * f; }
+                });
+            }
+            // חצי סרט: מהעמוד ועד נקודת הגזירה, עם קמירות לרוחב וגלים לאורך
+            function ribbonData(from, to, time, reveal) {
+                var cols = to - from;
+                return T.grid(cols, 8, function (u, v) {
+                    var i = from + Math.round(u * cols), a = top[i], b = low[i], k = v;
+                    var free = snipped ? Math.max(0, 1 - Math.abs(i - CUT - .5) / 9) * Math.min(1, since / 500) : 0;
+                    var z = Math.sin(k * Math.PI) * 14 + Math.sin(i * .5 + time / 620) * 11 + Math.sin(i * 1.2 - time / 380) * 3.5 + (k - .5) * free * 46;
+                    var x = a.x + (b.x - a.x) * k, yy = a.y + (b.y - a.y) * k;
+                    // קצה גזור משונן
+                    if (snipped && (i === CUT || i === CUT + 1)) x += (i === CUT ? 1 : -1) * Math.abs(Math.sin(k * 11)) * 5;
+                    return [X(Math.max(x, W - post - span * reveal - (W - post - x > span * reveal ? 0 : 1e9))), Y(yy), z];
+                });
+            }
+            var right = R.mesh(ribbonData(0, CUT + 1, 0, 1), true), left = R.mesh(ribbonData(CUT, N, 0, 1), true);
+            var RED = { c: [.66, .012, .045], shine: 34 }, BRASS = { c: [.95, .72, .27], metal: .92, shine: 60 }, STEEL = { c: [.72, .75, .8], metal: 1, shine: 110, grain: 1.4 };
+            var h = floor - y;
+            var pole = R.mesh(T.lathe([[0, -h], [34, -h], [34, -h + 7], [24, -h + 12], [22, -h + 17], [11, -h + 26], [7.5, -h + 34], [7.5, 8], [10, 12], [7, 17], [7, 22], [11, 25], [15, 30], [16, 36], [13, 43], [7, 47], [0, 48]]));
+            var clamp = R.mesh(T.lathe([[0, -tall - 4], [12, -tall - 4], [13, -tall], [13, 2], [12, 5], [0, 5]]));
+            var disc = R.mesh({ p: [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]], n: [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]], i: [0, 2, 1, 0, 3, 2] });
+            // זרוע של המספריים: להב, צוואר וטבעת. y כלפי מעלה, הבורג בראשית
+            var edge = R.mesh(T.blade([[118, -2.5, -2.2, -2], [104, -4.5, 0, 3.5], [84, -5.5, .5, 8.5], [56, -6, 1.5, 12], [26, -6, 2, 14], [6, -7, 1, 14], [-12, -8, 0, 13], [-30, -2, 6, 12]], 5.5));
+            var neck = R.mesh(T.tube(function (u) { var a = [5, -22], b = [9, -48], c = [26, -50], d = [31, -64], v = 1 - u; return [v * v * v * a[0] + 3 * v * v * u * b[0] + 3 * v * u * u * c[0] + u * u * u * d[0], v * v * v * a[1] + 3 * v * v * u * b[1] + 3 * v * u * u * c[1] + u * u * u * d[1], 0]; }, 6.2, 24, false));
+            var ring = R.mesh(T.tube(function (u) { var a = u * Math.PI * 2, c = Math.cos(.42), s = Math.sin(.42), px = Math.cos(a) * 20, py = Math.sin(a) * 28; return [40 + px * c + py * s, -90 - px * s + py * c, 0]; }, 6.8, 48, true));
+            var bolt = R.mesh(T.lathe([[0, -3], [8, -3], [8.4, 0], [7, 3], [3, 5], [0, 5.4]])), slot = R.mesh(T.box(10, 1.8, 1.6, .5));
+            function ease(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+            function track(t, keys) {
+                for (var i = 1; i < keys.length; i++) if (t < keys[i][0]) return keys[i - 1][1] + (keys[i][1] - keys[i - 1][1]) * ease((t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
+                return keys[keys.length - 1][1];
+            }
+            function sparks() {
+                for (var i = 0; i < 40; i++) {
+                    var bit = make('span', 'position:absolute;left:' + (mid - step / 2) + 'px;top:' + (top[CUT].y + Math.random() * tall) + 'px;width:' + (2 + i % 3) + 'px;height:' + (2 + i % 2) + 'px;pointer-events:none;background:' + (i % 3 ? '#ff5a5f' : '#ffe6a0'));
+                    screen.appendChild(bit);
+                    var dx = (Math.random() - .5) * 220;
+                    bit.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + dx * .6 + 'px,' + (-30 - Math.random() * 50) + 'px)', opacity: 1, offset: .35 }, { transform: 'translate(' + dx + 'px,' + (90 + Math.random() * 160) + 'px)', opacity: 0 }], { duration: 800 + Math.random() * 600, fill: 'forwards' });
+                }
+                var glint = make('div', 'position:absolute;left:' + (mid - step / 2 - 60) + 'px;top:' + (top[CUT].y + tall / 2 - 60) + 'px;width:120px;height:120px;pointer-events:none;background:radial-gradient(circle,#fff 0,rgba(255,240,200,.6) 12%,rgba(255,240,200,0) 62%)');
+                screen.appendChild(glint);
+                glint.animate([{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1)', offset: .25 }, { opacity: 0, transform: 'scale(1.5)' }], { duration: 420, fill: 'forwards' });
+            }
+            var SNIP = 3050, start = performance.now(), ran = 0;
+            for (var w = 0; w < 90; w++) physics(w * 16);
+            R.gl.viewport(0, 0, canvas.width, canvas.height);
+            function scissors(t, shadow) {
+                var yc = top[CUT].y > y + 200 ? y + tall + 30 : y + tall + Math.sin(CUT / N * Math.PI) * 30 + 34 * size;
+                var sx = mid - step / 2 + track(t, [[1300, 140], [2300, 0]]) + (t < SNIP - 500 ? Math.sin(t / 130) * 1.5 : 0);
+                var sy = track(t, [[1300, H + 190], [2300, y + tall + 34 * size + 76], [2650, y + tall + 34 * size + 34], [2850, y + tall + 34 * size + 40], [3120, y + tall + 34 * size - 4], [3800, y + tall + 34 * size - 8], [4600, H + 220]]);
+                var open = track(t, [[1300, .08], [2100, .42], [2600, .34], [2850, .5], [3100, .02], [3700, .025], [4100, .3]]);
+                if (t <= 1300 || t >= 4600) return;
+                var at = mul(M.move(X(sx) + (shadow ? 22 : 0), Y(sy) - (shadow ? 26 : 0), shadow ? -40 : 34), M.rz(track(t, [[1300, .45], [2300, .06], [3100, 0], [4600, -.25]])), M.ry(track(t, [[1300, -.7], [2400, .12], [3100, 0], [4600, .5]])), M.size(size));
+                [1, -1].forEach(function (way) {
+                    var arm = mul(at, M.rz(way * open), M.move(0, 0, way * 3.4), M.size(way, 1, 1));
+                    var look = shadow ? { mode: 1, alpha: .28 } : null;
+                    R.draw(edge, arm, look || STEEL); R.draw(neck, arm, look || BRASS); R.draw(ring, arm, look || BRASS);
+                });
+                if (!shadow) { R.draw(bolt, mul(at, M.move(0, 0, 9), M.rx(Math.PI / 2)), BRASS); R.draw(slot, mul(at, M.move(0, 0, 15), M.rz(.5)), { c: [.25, .17, .04], metal: .6 }); }
+            }
+            (function frame(now) {
+                if (!screen.isConnected || closed) return;
+                var t = Math.max(0, (now || start) - start);
+                while (ran < t) {
+                    ran += 16.7;
+                    if (!snipped && ran >= SNIP) {
+                        snipped = true;
+                        for (var n = CUT - 6; n <= CUT + 7; n++) [top[n], low[n]].forEach(function (p) { p.px = p.x + (n <= CUT ? -1 : 1) * 3.4; p.py = p.y + 2.2; });
+                        sparks();
+                    }
+                    if (snipped) since += 16.7;
+                    physics(ran);
+                }
+                var reveal = ease((t - 150) / 1100);
+                right.set(ribbonData(0, snipped ? CUT : CUT + 1, t, reveal));
+                left.set(ribbonData(snipped ? CUT + 1 : CUT, N, t, reveal));
+                R.clear();
+                R.camera(fov, W / H, [0, 0, far], [0, 0, 0], far * 2);
+                [post, W - post].forEach(function (x) { R.draw(disc, mul(M.move(X(x), Y(floor), 0), M.rx(.32), M.size(62, 1, 44)), { mode: 2, alpha: .8 }); });
+                // צללים על הרקע
+                if (reveal > 0) [right, left].forEach(function (m) { R.draw(m, M.move(12, -20, -46), { mode: 1, alpha: .22 }); });
+                scissors(t, true);
+                R.gl.clear(R.gl.DEPTH_BUFFER_BIT);
+                if (reveal > 0) { R.draw(right, M.id(), RED); R.draw(left, M.id(), RED); }
+                [post, W - post].forEach(function (x) { R.draw(pole, M.move(X(x), Y(y), -6), BRASS); R.draw(clamp, M.move(X(x), Y(y), -2), RED); });
+                scissors(t, false);
+                canvas.style.opacity = 1 - ease((t - 4900) / 700);
+                screen.style.opacity = 1 - ease((t - 5100) / 600);
+                if (t > 5750) { finish(); return; }
+                requestAnimationFrame(frame);
+            })(start);
+            setTimeout(finish, 9000);
         }
 
         // הודעה גדולה: קלף מגולגל שקשור בסרט, על שולחן עץ. הפפיון נפתח והקלף נפרש
@@ -8158,7 +8579,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '55a267081c7f';
+        var VERSION = '791f23a34b57';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
