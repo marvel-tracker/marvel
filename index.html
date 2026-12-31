@@ -1052,7 +1052,7 @@
             card.appendChild(canvas);
             var c = canvas.getContext('2d');
             c.scale(ratio, ratio);
-            var face = card.firstElementChild;
+            var face = card.querySelector('.profile-avatar-preview') || card.firstElementChild;
             var cx = face.offsetLeft + face.offsetWidth / 2, faceTop = face.offsetTop;
             function random(min, max) { return min + Math.random() * (max - min); }
             function many(count, make) { var list = []; for (var i = 0; i < count; i++) list.push(make(i)); return list; }
@@ -1324,9 +1324,16 @@
                 if (on) delete equipped[part[0]]; else equipped[part[0]] = part[1];
                 saveShop({ equipped: equipped });
                 window.paintMyItems();
+                if (part[0] === 'effect') window.playMyEffect();
             }));
         };
-        document.getElementById('accountProfileToggle').addEventListener('click', function() { window.paintMyItems(); });
+        // האפקט שקניתי מופעל גם בפרופיל הפרטי שלי
+        window.playMyEffect = function() {
+            var card = document.querySelector('#accountProfileModal .profile-card');
+            card.querySelector('.profile-effect')?.remove();
+            if (document.getElementById('accountProfileModal').classList.contains('open')) window.playEffect(card, window.myStyle().effect);
+        };
+        document.getElementById('accountProfileToggle').addEventListener('click', function() { window.paintMyItems(); setTimeout(window.playMyEffect, 60); });
         function saveShop(changes) {
             chatSettings = Object.assign({}, chatSettings, changes);
             writeStored('settings', chatSettings);
@@ -8992,7 +8999,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'efede0b16f51';
+        var VERSION = 'bd1965ceacca';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
