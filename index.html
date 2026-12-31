@@ -1385,11 +1385,12 @@
             writeStored('settings', chatSettings);
         };
         var INTRO_ROUND = 4; // להעלות במספר = כולם רואים שוב את הכניסה הראשונה
-        window.introSeen = function() { return (chatSettings.introRound || 0) >= INTRO_ROUND; };
+        window.introSeen = function(launched) { return (chatSettings.introRound || 0) >= INTRO_ROUND && (!launched || chatSettings.launchSeen === launched); };
         // מתנת הצטרפות: מטבע אחד בכל סבב כניסה ראשונה
-        window.giveWelcomeCoin = function() {
-            if ((chatSettings.welcomeRound || 0) >= INTRO_ROUND) return;
-            chatSettings = Object.assign({}, chatSettings, { welcomeCoin: Number(chatSettings.welcomeCoin || 0) + 1, welcomeRound: INTRO_ROUND, welcomeSeen: false });
+        window.giveWelcomeCoin = function(launched) {
+            // פעם אחת בכל סבב, ופעם אחת בהשקה
+            if ((chatSettings.welcomeRound || 0) >= INTRO_ROUND && (!launched || chatSettings.launchCoin === launched)) return;
+            chatSettings = Object.assign({}, chatSettings, { welcomeCoin: Number(chatSettings.welcomeCoin || 0) + 1, welcomeRound: INTRO_ROUND, launchCoin: launched || chatSettings.launchCoin || 0, welcomeSeen: false });
             writeStored('settings', chatSettings);
         };
         // החידון היומי: מה כבר ענו היום, ומטבע על יום מושלם (פעם אחת ביום)
@@ -1475,8 +1476,8 @@
             chatSettings = Object.assign({}, chatSettings, { welcomeSeen: true });
             writeStored('settings', chatSettings);
         };
-        window.markIntroSeen = function() {
-            chatSettings = Object.assign({}, chatSettings, { introRound: INTRO_ROUND, tourSeen: true });
+        window.markIntroSeen = function(launched) {
+            chatSettings = Object.assign({}, chatSettings, { introRound: INTRO_ROUND, tourSeen: true, launchSeen: launched || chatSettings.launchSeen || 0 });
             writeStored('settings', chatSettings);
         };
 
@@ -2834,6 +2835,7 @@
             var closed = siteIsClosed();
             modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
                 '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
+                '<button type="button" id="accessLaunch" style="' + button + 'background:linear-gradient(90deg,#a16207,#b91c1c)">🚀&emsp;תזמון ההשקה</button>' +
                 '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
                 '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
                 '<div id="scarePanel" style="display:none;padding:14px;border-radius:0 0 10px 10px;background:#111827;border:2px solid #6d28d9;border-top:0"></div>' +
@@ -2883,6 +2885,7 @@
                 listScareTargets(panel);
             });
             on('#accessAnnounce', function() { modal.remove(); openAnnounceModal(); });
+            on('#accessLaunch', function() { modal.remove(); openLaunchModal(); });
             on('#siteOpen', function() { run(window.openSite(), 'האתר נפתח מחדש'); });
             on('#accessClose', function() { var panel = modal.querySelector('#closurePanel'); panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; });
             on('#closureForever', function() { close(0); });
@@ -3183,6 +3186,42 @@
                     all.forEach(function(id) { add(challenges[id], [id], '#1e293b'); });
                 });
             })();
+        }
+
+        function openLaunchModal(known) {
+            if (!isOwner || !isAdminLoggedIn || !window.setLaunch) return;
+            var panel = adminWindow('🚀 תזמון ההשקה');
+            var current = typeof known === 'number' ? known : window.launchAt(), pending = current > Date.now();
+            function text(value, css) { panel.body.appendChild(panel.make('p', 'font-weight:800;margin:10px 0;' + (css || ''), value)); }
+            function send(at, done, node) {
+                node.disabled = true;
+                window.setLaunch(at).then(function() { showToast(done, 'fas fa-check-circle text-green-400'); openLaunchModal(at); })
+                    .catch(function(error) { node.disabled = false; panel.fail(error); });
+            }
+            if (pending) text('⏳ ההשקה מתוזמנת ל: ' + new Date(current).toLocaleString('he-IL', { dateStyle: 'full', timeStyle: 'short' }), 'color:#fbbf24;font-size:17px');
+            else text('עד ההשקה כולם (חוץ ממך) יראו מסך ספירה לאחור. ברגע ההשקה: הסרט האדום, ברכה, סיור ומתנת הצטרפות.', 'color:#94a3b8');
+            var input = panel.make('input', 'display:block;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;background:#0b0f19;border:1px solid #334155;color:#fff;font-size:17px;color-scheme:dark');
+            input.type = 'datetime-local';
+            input.id = 'launchInput';
+            input.setAttribute('aria-label', 'תאריך ושעת ההשקה');
+            var start = new Date(pending ? current : Date.now() + 86400000);
+            input.value = new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            panel.body.appendChild(input);
+            function chosen() {
+                var at = new Date(input.value).getTime();
+                if (!(at > Date.now())) { showToast('בחרו תאריך ושעה בעתיד', 'fas fa-pen text-amber-400'); return 0; }
+                return at;
+            }
+            var save = panel.button(pending ? '🚀 עדכון המועד' : '🚀 תזמון ההשקה', '#b91c1c', function() { var at = chosen(); if (at) send(at, 'ההשקה תוזמנה', save); });
+            save.id = 'launchSave';
+            var preview = panel.button('👁️ תצוגה מקדימה (רק אצלי)', '#7c2d12', function() { var at = chosen(); if (at) window.showLaunchScreen(at, { preview: true }); });
+            preview.id = 'launchPreview';
+            panel.body.append(save, preview);
+            if (pending) {
+                var cancel = panel.button('✖ ביטול ההשקה (האתר נפתח מיד)', '#334155', function() { send(0, 'ההשקה בוטלה', cancel); });
+                cancel.id = 'launchCancel';
+                panel.body.appendChild(cancel);
+            }
         }
 
         function openAnnounceModal() {
@@ -4720,12 +4759,13 @@
             ownerError = '';
             const me = activeUser.uid;
             setDoc(doc(db, 'shared', 'owner'), { checked: Date.now(), uid: me })
-                .then(() => { if (number === loadNumber) { window.ownerUid = me; window.setOwner(true); ownerKnown = true; applyClosure(); window.giveOwnerTitle(); } })
+                .then(() => { if (number === loadNumber) { window.ownerUid = me; window.setOwner(true); ownerKnown = true; applyClosure(); applyLaunch(); window.giveOwnerTitle(); } })
                 .catch((error) => {
                     if (number !== loadNumber) return;
                     ownerError = error.code || 'error';
                     ownerKnown = true;
                     applyClosure();
+                    applyLaunch();
                     getDoc(doc(db, 'shared', 'owner')).then((snapshot) => { window.ownerUid = (snapshot.exists() && snapshot.data().uid) || null; }).catch(() => {});
                 });
         }
@@ -5150,7 +5190,7 @@
         window.showCoinPopup = () => showCoinPopup();
         function showCoinPopup() {
             if (!activeUser || !cloudReady || supportBlocked || readSupport()) return;
-            if (document.querySelector('#coinPopup, #banScreen, #closedScreen, #firstEntry')) return;
+            if (document.querySelector('#coinPopup, #banScreen, #closedScreen, #firstEntry, #launchScreen')) return;
             const note = window.newNote();
             if (note) { showNote(note); return; }
             const itemKey = window.nextItemGift();
@@ -6014,6 +6054,54 @@
                 applyClosure();
             }, (error) => console.error(error));
         }
+        // ===== תזמון ההשקה (shared/launch: כולם קוראים, רק המנהל כותב) =====
+        const launchDoc = doc(db, 'shared', 'launch');
+        window.setLaunch = (at) => setDoc(launchDoc, { at, created: Date.now() });
+        window.launchAt = () => launchTime;
+        let stopLaunch = null, launchTime = 0, launchLoaded = false, readyNumber = 0;
+        function stopLaunchWatch() {
+            if (stopLaunch) { stopLaunch(); stopLaunch = null; }
+            launchTime = 0;
+            launchLoaded = false;
+            window.closeLaunchScreen?.();
+        }
+        function applyLaunch() {
+            if (!launchLoaded || !ownerKnown) return;
+            if (launchTime > Date.now() && !isOwner) {
+                if (!document.getElementById('launchScreen')) { window.endHelp?.(); window.closeOverlays?.(); }
+                window.showLaunchScreen(launchTime, { onLaunch: applyLaunch, signOut: () => signOut(auth) });
+                return;
+            }
+            // המסך נשאר בזמן החגיגה וסוגר את עצמו. אם ההשקה בוטלה סוגרים מיד
+            const screen = document.getElementById('launchScreen');
+            if (screen && !launchTime) screen.remove();
+            else if (screen && launchTime > Date.now()) screen.remove();
+            else if (screen) return;
+            maybeFirstEntry();
+        }
+        function watchLaunch() {
+            stopLaunch = onSnapshot(launchDoc, (snapshot) => {
+                launchTime = (snapshot.exists() && snapshot.data().at) || 0;
+                launchLoaded = true;
+                applyLaunch();
+            }, (error) => { console.error(error); launchLoaded = true; applyLaunch(); });
+        }
+        // ברכה, פתיחת האתר, סיור ומתנה: פעם אחת לכל חשבון, ופעם אחת אחרי ההשקה. רק כשהאתר באמת פתוח בפניו
+        function maybeFirstEntry() {
+            const number = loadNumber;
+            if (readyNumber !== number || !launchLoaded || !ownerKnown) return;
+            if (launchTime > Date.now() && !isOwner) return;
+            const launched = launchTime && launchTime <= Date.now() ? launchTime : 0;
+            if (window.introSeen(launched) || document.querySelector('#banScreen, #closedScreen, #supportScreen, #launchScreen')) return;
+            window.showFirstEntry(() => {
+                if (number !== loadNumber) return;
+                window.markIntroSeen(launched);
+                window.startTour?.();
+                // ההודעה על המטבע מחכה בעצמה שהסיור יסתיים
+                window.giveWelcomeCoin(launched);
+                showCoinPopup();
+            });
+        }
         // ===== באנים =====
         window.myUid = () => (activeUser ? activeUser.uid : null);
         window.loadBans = async () => Object.fromEntries((await getDocs(collection(db, 'bans'))).docs.map((d) => [d.id, d.data()]));
@@ -6280,6 +6368,7 @@
             window.setOwner(false);
             stopBanWatch();
             stopClosureWatch();
+            stopLaunchWatch();
             stopSupportWatch();
             window.endHelp?.();
             window.closeOverlays?.();
@@ -6307,6 +6396,7 @@
 
             watchBan(user);
             watchClosure();
+            watchLaunch();
             showAccountMessage('טוען את הנתונים שלך...', true);
             const local = window.readLocalData(user.uid);
             let cloud = null, failure = null;
@@ -6341,19 +6431,8 @@
             registerProfile(user);
             if (failure) syncProblem(failure);
             else if (!cloud || unsynced) dataChanged();
-            // ברכה, פתיחת האתר, סיור ומתנה: פעם אחת לכל חשבון (גם ותיק), ורק כשהאתר באמת פתוח בפניו
-            if (!failure) setTimeout(() => {
-                if (number !== loadNumber || window.introSeen() || document.querySelector('#banScreen, #closedScreen, #supportScreen')) return;
-                // קודם הברכה ופתיחת האתר, ואז הסיור ומתנת ההצטרפות
-                window.showFirstEntry(() => {
-                    if (number !== loadNumber) return;
-                    window.markIntroSeen();
-                    window.startTour?.();
-                    // ההודעה על המטבע מחכה בעצמה שהסיור יסתיים
-                    window.giveWelcomeCoin();
-                    showCoinPopup();
-                });
-            }, 0);
+            // נפתח כשגם ידוע מה מצב ההשקה
+            if (!failure) { readyNumber = number; setTimeout(maybeFirstEntry, 0); }
         });
     </script>
 
@@ -7370,6 +7449,114 @@
                 requestAnimationFrame(frame);
             })(began);
         };
+        // ===== מסך ההשקה: ספירה לאחור מפוארת עד לפתיחת האתר =====
+        window.showLaunchScreen = function (at, options) {
+            var old = document.getElementById('launchScreen');
+            if (old && old.dataset.at === String(at) && !options.preview) return;
+            old?.remove();
+            if (!document.getElementById('launchStyle')) {
+                var style = document.createElement('style');
+                style.id = 'launchStyle';
+                style.textContent = '@keyframes lnShine{to{background-position:-220% 0}}@keyframes lnSweep{0%{transform:rotate(-24deg)}100%{transform:rotate(24deg)}}' +
+                    '@keyframes lnTwinkle{0%,100%{opacity:.12;transform:scale(.6)}50%{opacity:1;transform:scale(1.2)}}@keyframes lnBulb{0%,100%{opacity:1}50%{opacity:.25}}' +
+                    '@keyframes lnTick{0%{transform:translateY(-35%);opacity:0}100%{transform:none;opacity:1}}' +
+                    '#launchScreen .ln-title{font-size:clamp(34px,10vw,70px);font-weight:900;line-height:1.15;margin:8px 0;background:linear-gradient(100deg,#b8860b,#fff3b0 25%,#d4a017 45%,#fff8d8 60%,#b8860b 80%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lnShine 4s linear infinite;filter:drop-shadow(0 4px 14px rgba(251,191,36,.35))}' +
+                    '#launchScreen .ln-digit{display:block;animation:lnTick .35s ease-out}' +
+                    '@media (prefers-reduced-motion:reduce){#launchScreen *{animation:none!important}}';
+                document.head.appendChild(style);
+            }
+            var screen = screenNode('launchScreen', options.preview ? 2000002 : 2147481000, 'background:radial-gradient(ellipse at 50% -10%,#5a0f16 0,#240811 38%,#07060d 75%);color:#fff;overflow-x:hidden');
+            screen.dataset.at = at;
+            var sky = make('div', 'position:fixed;inset:0;pointer-events:none;overflow:hidden');
+            [['8%', 0], ['92%', -3.5], ['35%', -1.7], ['65%', -5]].forEach(function (beam, i) {
+                sky.appendChild(make('div', 'position:absolute;bottom:-12%;left:' + beam[0] + ';width:170px;margin-left:-85px;height:125%;transform-origin:50% 100%;background:linear-gradient(to top,rgba(255,220,140,' + (i < 2 ? .22 : .12) + '),rgba(255,220,140,0));clip-path:polygon(44% 100%,56% 100%,100% 0,0 0);filter:blur(6px);animation:lnSweep ' + (6 + i) + 's ease-in-out ' + beam[1] + 's infinite alternate'));
+            });
+            for (var s = 0; s < 70; s++) {
+                var size = 2 + s % 3;
+                sky.appendChild(make('span', 'position:absolute;left:' + Math.random() * 100 + '%;top:' + Math.random() * 100 + '%;width:' + size + 'px;height:' + size + 'px;border-radius:50%;background:#ffe9a8;box-shadow:0 0 6px #fbbf24;animation:lnTwinkle ' + (1.5 + Math.random() * 3) + 's ease-in-out ' + -Math.random() * 4 + 's infinite'));
+            }
+            var frame = make('div', 'position:relative;z-index:1;margin:auto;width:100%;max-width:620px;box-sizing:border-box;flex-shrink:0;text-align:center;padding:30px 16px 24px;border-radius:26px;border:2px solid #d4a017;background:rgba(12,8,16,.72);box-shadow:0 0 0 6px rgba(212,160,23,.16),0 0 60px rgba(251,191,36,.28),inset 0 0 40px rgba(212,160,23,.14)');
+            // נורות כמו בשלט של קולנוע
+            ['top:7px', 'bottom:7px'].forEach(function (edge, row) {
+                var bulbs = make('div', 'position:absolute;left:22px;right:22px;' + edge + ';display:flex;justify-content:space-between');
+                for (var b = 0; b < 15; b++) bulbs.appendChild(make('i', 'width:7px;height:7px;border-radius:50%;background:#fff3b0;box-shadow:0 0 8px 2px #fbbf24;animation:lnBulb 1.2s ' + ((b + row) % 2 ? '-.6s' : '0s') + ' infinite'));
+                frame.appendChild(bulbs);
+            });
+            var when = new Date(at);
+            var date = when.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            var hour = when.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+            var top = make('div', 'color:#fca5a5;font-weight:900;letter-spacing:3px;font-size:14px', '★ ★ ★ בקרוב ★ ★ ★');
+            var title = make('h1', '', 'ההשקה הגדולה');
+            title.className = 'ln-title';
+            var sub = make('p', 'font-size:18px;font-weight:800;color:#fde68a', 'אתר המעקב של מארוול נפתח');
+            var box = null;
+            if (window.giftBox) { box = window.giftBox('red').node; box.style.cssText += ';margin:-6px auto -18px;transform:scale(.8)'; }
+            var dateCard = make('div', 'display:inline-block;margin:6px 0 16px;padding:10px 20px;border-radius:14px;background:linear-gradient(#2a1420,#16090f);border:1px solid #d4a017');
+            dateCard.id = 'launchDate';
+            dateCard.append(make('div', 'font-weight:900;font-size:18px', '📅 ' + date), make('div', 'font-weight:900;font-size:22px;color:#fbbf24', '🕒 בשעה ' + hour));
+            var clock = make('div', 'display:flex;justify-content:center;gap:8px;direction:ltr');
+            clock.id = 'launchClock';
+            var cells = ['ימים', 'שעות', 'דקות', 'שניות'].map(function (label) {
+                var cell = make('div', 'flex:1;max-width:120px;min-width:0;padding:12px 2px 8px;border-radius:16px;background:linear-gradient(#2b2233 0,#2b2233 48%,#000 49%,#1b1422 51%);border:1px solid rgba(253,230,138,.5);box-shadow:0 10px 24px rgba(0,0,0,.6)');
+                var digit = make('span', 'font-size:clamp(30px,10vw,58px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 16px rgba(251,191,36,.7)', '00');
+                digit.className = 'ln-digit';
+                cell.append(digit, make('div', 'margin-top:4px;font-size:13px;font-weight:800;color:#fbbf24', label));
+                clock.appendChild(cell);
+                return { cell: cell, digit: digit };
+            });
+            var lines = ['🎬 המסכים נדלקים...', '🍿 הפופקורן כבר בדרך', '🦸 הגיבורים מתכוננים', '🎁 מתנת הצטרפות מחכה לכם', '✂️ עוד מעט גוזרים את הסרט', '🏆 אתגרים יומיים ופרסים בפנים'];
+            var caption = make('p', 'min-height:28px;margin:18px 0 4px;font-size:18px;font-weight:800;transition:opacity .4s', lines[0]);
+            frame.append(top, title, sub);
+            if (box) frame.appendChild(box);
+            frame.append(dateCard, clock, caption, make('p', 'font-size:14px;font-weight:700;color:#cbd5e1', 'האתר ייפתח כאן לבד, אין צורך לרענן'));
+            if (options.preview) {
+                var close = make('button', 'display:block;margin:14px auto 0;padding:11px 26px;border-radius:999px;border:0;background:#334155;color:#fff;font-weight:900;cursor:pointer', 'סגירת התצוגה');
+                close.id = 'launchClose';
+                close.onclick = function () { screen.remove(); };
+                frame.appendChild(close);
+            } else if (options.signOut) {
+                var out = make('button', 'display:block;margin:14px auto 0;padding:8px 18px;border-radius:999px;border:1px solid #475569;background:transparent;color:#94a3b8;font-weight:800;cursor:pointer', 'התנתקות');
+                out.id = 'launchSignOut';
+                out.onclick = options.signOut;
+                frame.appendChild(out);
+            }
+            screen.append(sky, frame);
+            document.body.appendChild(screen);
+            if (!options.preview) document.activeElement?.blur();
+            play(frame, [{ transform: 'translateY(60px) scale(.85)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' });
+
+            var line = 0, ticks = 0, done = false;
+            (function tick() {
+                if (!screen.isConnected || done) return;
+                var left = Math.max(0, Math.ceil((at - Date.now()) / 1000));
+                [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60].forEach(function (value, i) {
+                    var text = ('0' + value).slice(-Math.max(2, String(value).length));
+                    if (cells[i].digit.textContent === text) return;
+                    var fresh = cells[i].digit.cloneNode();
+                    fresh.textContent = text;
+                    cells[i].digit.replaceWith(fresh);
+                    cells[i].digit = fresh;
+                });
+                if (++ticks % 4 === 0) {
+                    line = (line + 1) % lines.length;
+                    caption.style.opacity = '0';
+                    setTimeout(function () { caption.textContent = lines[line]; caption.style.opacity = '1'; }, 400);
+                }
+                if (left > 0) { setTimeout(tick, Math.min(1000, at - Date.now() - (left - 1) * 1000 + 15)); return; }
+                // הגיע הרגע: חגיגה קצרה, ואז טקס הפתיחה
+                done = true;
+                title.textContent = 'האתר נפתח!';
+                caption.textContent = '🎉🎉🎉';
+                confetti(screen);
+                setTimeout(function () {
+                    if (!screen.isConnected) return;
+                    screen.remove();
+                    options.onLaunch?.();
+                }, 3500);
+            })();
+        };
+        window.closeLaunchScreen = function () { document.getElementById('launchScreen')?.remove(); };
+
         window.closeOverlays = function () {
             document.getElementById('firstEntry')?.remove();
             document.getElementById('bigAnnounce')?.remove();
@@ -8579,7 +8766,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '791f23a34b57';
+        var VERSION = '31023f793860';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
