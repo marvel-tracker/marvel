@@ -911,7 +911,7 @@
         window.setCoinGrant = function(grant) { coinGrant = { bonus: (grant && grant.bonus) || 0, given: (grant && grant.given) || 0 }; };
         // פריטים מהחנות שהמנהל נתן במתנה. null = עוד לא נטען מהענן
         var gifts = null;
-        window.setGifts = function(list) { gifts = Array.isArray(list) ? list.slice() : null; };
+        window.setGifts = function(list) { gifts = Array.isArray(list) ? list.slice() : null; if (window.refreshShelf) window.refreshShelf(); };
         window.ownsItem = function(key) { return (chatSettings.owned || []).indexOf(key) !== -1 || (gifts || []).indexOf(key) !== -1; };
         window.earnedCoins = function() { return Math.max(0, (chatSettings.coins || []).length + coinGrant.bonus + Number(chatSettings.welcomeCoin || 0) + (chatSettings.quizCoins || 0) + (chatSettings.dailyCoins || 0)); };
         // ===== חנות =====
@@ -974,8 +974,9 @@
             delete style.honor;
             delete style.star;
             if (person && person.uid) {
-                if (honorData.titles[person.uid]) style.honor = String(honorData.titles[person.uid]).slice(0, 30);
-                if (honorData.star === person.uid) style.star = true;
+                var words = honorData.titles[person.uid] || honorData.allTitle;
+                if (words) style.honor = String(words).slice(0, 30);
+                if (honorData.star === person.uid || honorData.star === '*') style.star = true;
             }
             return style;
         };
@@ -1296,10 +1297,10 @@
             if (shopItem('theme', style.theme)) document.body.classList.add('theme-' + style.theme);
             ['accountProfileToggle', 'accountAvatarPreview'].forEach(function(id) { var node = document.getElementById(id); if (node) window.frameAvatar(node, style); });
         };
-        var honorData = { titles: {}, star: '' }, customList = [];
+        var honorData = { titles: {}, star: '', allTitle: '' }, customList = [];
         window.honors = function() { return honorData; };
         window.setHonors = function(data) {
-            honorData = { titles: (data && data.titles) || {}, star: (data && data.star) || '' };
+            honorData = { titles: (data && data.titles) || {}, star: (data && data.star) || '', allTitle: (data && data.allTitle) || '' };
             window.paintStyle();
             if (window.refreshPeople) window.refreshPeople();
         };
@@ -1311,7 +1312,7 @@
                 return item && ['title', 'color', 'frame', 'theme'].indexOf(item.kind) !== -1 && /^x\d+$/.test(item.id) && /^#[0-9a-f]{6}$/i.test(item.color) && RARITY[item.rarity] && item.rarity !== 'exclusive' && typeof item.name === 'string';
             });
             var css = customList.map(function(item) {
-                SHOP[item.kind][item.id] = { name: item.name.slice(0, 40), rarity: item.rarity };
+                SHOP[item.kind][item.id] = { name: item.name.slice(0, 40), rarity: item.rarity, to: item.to };
                 var c = item.color;
                 if (item.kind === 'color') return '.name-' + item.id + '{color:' + c + '}';
                 if (item.kind === 'frame') return '.frame-' + item.id + '{border:4px solid ' + c + ' !important;box-shadow:0 0 14px ' + c + ' !important}';
@@ -1321,6 +1322,7 @@
             var node = document.getElementById('customItemsCss');
             if (!node) { node = document.createElement('style'); node.id = 'customItemsCss'; document.head.appendChild(node); }
             node.textContent = css;
+            window.refreshShelf();
             if (!fromCache) { try { localStorage.setItem('mcu_custom_items', JSON.stringify(customList)); } catch (_) {} }
             window.paintStyle();
             if (currentUid && window.publishStyle) window.publishStyle(window.myStyle());
@@ -1438,7 +1440,7 @@
             });
             tabs.id = 'shopTabs';
             var grid = make('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px');
-            Object.keys(SHOP[kind]).filter(function(id) { return isOwner || SHOP[kind][id].rarity !== 'exclusive'; })
+            Object.keys(SHOP[kind]).filter(function(id) { var only = SHOP[kind][id].to; return isOwner || (SHOP[kind][id].rarity !== 'exclusive' && (!only || only === currentUid || window.ownsItem(kind + ':' + id))); })
                 .sort(function(a, b) { return (SHOP[kind][b].rarity === 'exclusive') - (SHOP[kind][a].rarity === 'exclusive'); })
                 .forEach(function(id) {
                 var item = SHOP[kind][id], rarity = RARITY[item.rarity], key = kind + ':' + id;
@@ -1520,9 +1522,33 @@
         window.shopCatalog = function() {
             var labels = { frame: '🖼️ מסגרות', title: '🏷️ תארים', color: '🌈 צבע לשם', theme: '🎨 רקע לאתר', effect: '✨ אפקט לפרופיל' };
             return Object.keys(labels).map(function(kind) {
-                return { label: labels[kind], items: Object.keys(SHOP[kind]).filter(function(id) { return SHOP[kind][id].rarity !== 'exclusive'; })
+                return { label: labels[kind], items: Object.keys(SHOP[kind]).filter(function(id) { var only = SHOP[kind][id].to; return SHOP[kind][id].rarity !== 'exclusive' && (!only || isOwner || only === currentUid); })
                     .map(function(id) { return { key: kind + ':' + id, name: SHOP[kind][id].name }; }) };
             });
+        };
+        // מה שרק מתווסף (קניות, מטבעות, פרסים) מאוחד עם מה ששמור בענן
+        window.mergeCloud = function(data) {
+            var cloud = data && data.settings;
+            if (!cloud) return false;
+            var next = Object.assign({}, chatSettings), changed = false;
+            function put(name, value) { if (JSON.stringify(value) !== JSON.stringify(next[name])) { next[name] = value; changed = true; } }
+            ['owned', 'coins', 'secrets', 'streakPaid'].forEach(function(name) {
+                if (!Array.isArray(cloud[name]) || !cloud[name].length) return;
+                var mine = next[name] || [], extra = cloud[name].filter(function(x) { return mine.indexOf(x) === -1; });
+                if (extra.length) put(name, mine.concat(extra));
+            });
+            if (cloud.paid) put('paid', Object.assign({}, cloud.paid, next.paid));
+            ['dailyCoins', 'dailySeen', 'quizCoins', 'quizSeen', 'welcomeCoin'].forEach(function(name) {
+                if (Number(cloud[name] || 0) > Number(next[name] || 0)) put(name, Number(cloud[name]));
+            });
+            if (!changed) return false;
+            chatSettings = next;
+            try { localStorage.setItem(STORAGE_KEYS.settings + ':' + currentUid, JSON.stringify(chatSettings)); } catch (_) {}
+            window.refreshShelf();
+            return true;
+        };
+        window.refreshShelf = function() {
+            if (document.getElementById('accountProfileModal')?.classList.contains('open')) window.paintMyItems();
         };
         window.addCoin = function(uid) {
             var coins = chatSettings.coins || [];
@@ -2991,12 +3017,12 @@
             modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
                 '<h2 style="font-size:20px;font-weight:800">גישות</h2>' +
                 '<button type="button" id="accessLaunch" style="' + button + 'background:linear-gradient(90deg,#a16207,#b91c1c)">🚀&emsp;תזמון ההשקה</button>' +
-                '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה לכולם</button>' +
+                '<button type="button" id="accessAnnounce" style="' + button + 'background:#1d4ed8">📢&emsp;הודעה קופצת</button>' +
                 '<button type="button" id="accessScare" style="' + button + 'background:#6d28d9">👻&emsp;הקפצה למשתמש מחובר</button>' +
                 '<div id="scarePanel" style="display:none;padding:14px;border-radius:0 0 10px 10px;background:#111827;border:2px solid #6d28d9;border-top:0"></div>' +
                 '<button type="button" id="accessCoins" style="' + button + 'background:#b45309">מטבעות</button>' +
                 '<button type="button" id="accessGift" style="' + button + 'background:#be185d">🎁 מתנה מהחנות</button>' +
-                '<button type="button" id="accessNote" style="' + button + 'background:#0369a1">✉️&emsp;הודעה למשתמש אחד</button>' +
+                '<button type="button" id="accessNote" style="' + button + 'background:#0369a1">✉️&emsp;הודעה פרטית</button>' +
                 '<button type="button" id="accessQuizReset" style="' + button + 'background:#4338ca">🔄&emsp;איפוס אתגרים</button>' +
                 '<button type="button" id="accessStats" style="' + button + 'background:#0f766e">📊&emsp;לוח נתונים</button>' +
                 (closed ?
@@ -3005,6 +3031,7 @@
                     '<button type="button" id="siteOpen" style="' + button + 'background:#15803d">✅&emsp;פתיחת האתר מחדש</button></div>' :
                     '<button type="button" id="accessClose" style="' + button + 'background:#7f1d1d">🔒&emsp;השבתת האתר</button>' +
                     '<div id="closurePanel" style="display:none;margin-top:10px;padding:14px;border-radius:12px;background:#111827;border:1px solid #334155">' +
+                    '<div id="closeWho"></div><button type="button" id="closureFree" style="' + button + 'display:none;margin:0 0 10px;background:#15803d">✅&emsp;הסרת החסימה מהמשתמש</button>' +
                     '<textarea id="closureReason" rows="2" maxlength="300" placeholder="סיבה (המשתמשים יראו אותה)" style="' + field + 'width:100%"></textarea>' +
                     '<div style="display:flex;gap:8px;margin-top:8px"><input id="closureAmount" type="number" min="1" value="1" aria-label="כמה זמן" style="' + field + 'width:40%">' +
                     '<select id="closureUnit" aria-label="יחידת זמן" style="' + field + 'width:60%"><option value="60000">דקות</option><option value="3600000" selected>שעות</option><option value="86400000">ימים</option></select></div>' +
@@ -3017,7 +3044,21 @@
                 promise.then(function() { modal.remove(); showToast(done, 'fas fa-check-circle text-green-400'); })
                     .catch(function(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); });
             }
-            function close(until) { run(window.closeSite(until, modal.querySelector('#closureReason').value.trim()), 'האתר הושבת'); }
+            var picker = null, closeWho = modal.querySelector('#closeWho');
+            if (closeWho) picker = window.targetPicker(closeWho, function(user) {
+                modal.querySelector('#closureForever').textContent = user ? 'חסימה עד שאפתח אותה' : 'השבתה עד שאפתח אותו';
+                modal.querySelector('#closureTimed').textContent = user ? 'חסימה לזמן הזה' : 'השבתה לזמן הזה';
+                var free = modal.querySelector('#closureFree');
+                free.style.display = 'none';
+                if (user) window.loadBans().then(function(bans) { if (picker.value() === user && bans[user.uid]) free.style.display = 'block'; }).catch(function() {});
+                free.onclick = function() { run(window.unbanUser(user.uid), 'החסימה הוסרה'); };
+            });
+            function close(until) {
+                var reason = modal.querySelector('#closureReason').value.trim(), user = picker && picker.value();
+                if (user && user.uid === currentUid) { showToast('אי אפשר לחסום את עצמך', 'fas fa-pen text-amber-400'); return; }
+                if (user) run(window.banUser(user.uid, user.email || '', until, reason), 'המשתמש נחסם');
+                else run(window.closeSite(until, reason), 'האתר הושבת');
+            }
             if (closed) {
                 modal.querySelector('#closureStatus').textContent = '🔒 האתר מושבת ' + (siteClosure.until === 0 ? 'עד שתפתח אותו' : 'עד ' + new Date(siteClosure.until).toLocaleString('he-IL'));
                 modal.querySelector('#closureWhy').textContent = siteClosure.reason ? 'סיבה: ' + siteClosure.reason : '';
@@ -3061,6 +3102,7 @@
                 var key = JSON.stringify(users.map(function(user) { return [user.uid, user.name]; }));
                 if (key === shown) return;
                 shown = key;
+                var typed = panel.querySelector('.user-search')?.value || '';
                 panel.replaceChildren();
                 var every = document.createElement('button');
                 every.type = 'button';
@@ -3098,6 +3140,7 @@
                     row.append(name, send);
                     panel.appendChild(row);
                 });
+                window.addUserSearch(panel, '.scare-row', typed);
             }, function(error) { panel.replaceChildren(line('לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')')); });
         }
 
@@ -3131,6 +3174,7 @@
                         '<button type="button" class="coin-add" style="flex-shrink:0;padding:9px 12px;border-radius:10px;background:#15803d;color:#fff;font-weight:800">➕ הוספה</button>' +
                         '<button type="button" class="coin-remove" style="flex-shrink:0;padding:9px 12px;border-radius:10px;background:#7f1d1d;color:#fff;font-weight:800">➖ הורדה</button></div>';
                     row.querySelector('.coin-name').textContent = user.name || user.email || 'ללא שם';
+                    row.dataset.search = (user.name || '') + ' ' + (user.email || '');
                     var total = row.querySelector('.coin-total'), input = row.querySelector('input'), buttons = row.querySelectorAll('button');
                     function paint(count) { total.textContent = 'יש לו עכשיו: ' + count + ' מטבעות'; }
                     function change(sign) {
@@ -3147,6 +3191,7 @@
                     list.appendChild(row);
                     window.userCoins(user.uid).then(paint).catch(function() { total.textContent = 'לא הצלחנו לטעון'; });
                 });
+                window.addUserSearch(list, '.coin-row');
             }).catch(function(error) { list.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
         }
 
@@ -3184,9 +3229,11 @@
                         var row = make('button', 'display:block;width:100%;text-align:right;background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:12px;margin-bottom:8px;color:#fff;font-weight:800;overflow-wrap:anywhere', user.name || user.email || 'ללא שם');
                         row.type = 'button';
                         row.className = 'gift-user';
+                        row.dataset.search = (user.name || '') + ' ' + (user.email || '');
                         row.onclick = function() { items(user); };
                         body.appendChild(row);
                     });
+                    window.addUserSearch(body, '.gift-user');
                 }).catch(function(error) { body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
             }
             function forAll(list) {
@@ -3285,8 +3332,10 @@
                     list.forEach(function(user) {
                         var row = button(user.name || user.email || 'ללא שם', '#1e293b', function() { pick(user, row); });
                         row.className = 'tool-user';
+                        row.dataset.search = (user.name || '') + ' ' + (user.email || '');
                         body.appendChild(row);
                     });
+                    window.addUserSearch(body, '.tool-user');
                 }).catch(function(error) { body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
             }
             return { modal: modal, body: body, make: make, button: button, fail: fail, users: users };
@@ -3315,6 +3364,17 @@
                     row.append(make('span', 'min-width:0;overflow-wrap:anywhere', (i + 1) + '. ' + (u.name || u.email || 'ללא שם')), make('span', 'flex-shrink:0;color:#94a3b8', window.durationLabel(u.seconds)));
                     panel.body.appendChild(row);
                 });
+                var found = make('div');
+                var picker = window.targetPicker(panel.body, function(user) {
+                    found.replaceChildren();
+                    if (!user) return;
+                    var last = Math.max.apply(null, (user.logins || []).concat(0));
+                    var coins = line('🪙 מטבעות', '…', 'statCoins');
+                    found.append(line('⏱ זמן באתר', window.durationLabel(user.seconds), 'statSeconds'), line('📅 כניסה אחרונה', last ? new Date(last).toLocaleString('he-IL') : 'אין מידע', 'statLast'), coins);
+                    window.userCoins(user.uid).then(function(n) { coins.lastChild.textContent = n; }).catch(function() { coins.lastChild.textContent = '?'; });
+                });
+                picker.box.querySelector('.target-all').textContent = '👥 נתוני כולם';
+                panel.body.appendChild(found);
                 var stop = window.watchOnline(function(list) {
                     if (!panel.modal.isConnected) { stop(); return; }
                     online.textContent = list.length;
@@ -3350,23 +3410,25 @@
         }
         function openNoteModal() {
             if (!isOwner || !isAdminLoggedIn || !window.sendNote) return;
-            var panel = adminWindow('✉️ הודעה למשתמש אחד');
-            panel.users(function(user) {
-                var text = panel.make('textarea', 'width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;font-size:16px');
-                text.rows = 4;
-                text.maxLength = 300;
-                text.placeholder = 'כתבו את ההודעה...';
-                text.id = 'noteText';
-                var send = panel.button('שליחה', '#1d4ed8', function() {
-                    var value = text.value.trim();
-                    if (!value) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
-                    send.disabled = true;
-                    window.sendNote(user.uid, value).then(function() { panel.modal.remove(); showToast('ההודעה נשלחה', 'fas fa-check-circle text-green-400'); })
-                        .catch(function(error) { send.disabled = false; panel.fail(error); });
+            var panel = adminWindow('✉️ הודעה פרטית');
+            var picker = window.targetPicker(panel.body);
+            var text = panel.make('textarea', 'width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;font-size:16px');
+            text.rows = 4;
+            text.maxLength = 300;
+            text.placeholder = 'כתבו את ההודעה...';
+            text.id = 'noteText';
+            var send = panel.button('שליחה', '#1d4ed8', function() {
+                var value = text.value.trim(), user = picker.value();
+                if (!value) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
+                send.disabled = true;
+                var job = user ? window.sendNote(user.uid, value) : window.loadUsers().then(function(list) {
+                    return Promise.all(list.filter(function(u) { return u.uid !== currentUid; }).map(function(u) { return window.sendNote(u.uid, value); }));
                 });
-                send.id = 'noteSend';
-                panel.body.replaceChildren(panel.make('p', 'font-weight:900;margin-bottom:8px;overflow-wrap:anywhere', 'אל: ' + (user.name || user.email || 'ללא שם')), text, send);
+                job.then(function() { panel.modal.remove(); showToast('ההודעה נשלחה', 'fas fa-check-circle text-green-400'); })
+                    .catch(function(error) { send.disabled = false; panel.fail(error); });
             });
+            send.id = 'noteSend';
+            panel.body.append(text, send);
         }
         function openQuizResetModal() {
             if (!isOwner || !isAdminLoggedIn || !window.resetChallenges) return;
@@ -3421,25 +3483,37 @@
             users();
         }
 
-        function openLaunchModal(known) {
+        function openLaunchModal() {
             if (!isOwner || !isAdminLoggedIn || !window.setLaunch) return;
             var panel = adminWindow('🚀 תזמון ההשקה');
-            var current = typeof known === 'number' ? known : window.launchAt(), pending = current > Date.now();
-            function text(value, css) { panel.body.appendChild(panel.make('p', 'font-weight:800;margin:10px 0;' + (css || ''), value)); }
+            var picker = window.targetPicker(panel.body, load), holder = panel.make('div'), turn = 0;
+            panel.body.appendChild(holder);
+            function load(user) {
+                var mine = ++turn;
+                holder.replaceChildren(panel.make('p', 'color:#94a3b8', 'טוען...'));
+                window.sharedRead(user ? 'launch_' + user.uid : 'launch').then(function(data) {
+                    if (mine !== turn) return;
+                    holder.replaceChildren();
+                    draw((data && data.at) || 0, user);
+                }).catch(function(error) { if (mine === turn) holder.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+            }
+            function draw(current, user) {
+            var pending = current > Date.now(), who = user ? 'ל' + (user.name || user.email || '') : 'לכולם';
+            function text(value, css) { holder.appendChild(panel.make('p', 'font-weight:800;margin:10px 0;' + (css || ''), value)); }
             function send(at, done, node) {
                 node.disabled = true;
-                window.setLaunch(at).then(function() { showToast(done, 'fas fa-check-circle text-green-400'); openLaunchModal(at); })
+                window.setLaunch(at, user && user.uid).then(function() { showToast(done + ' ' + who, 'fas fa-check-circle text-green-400'); load(user); })
                     .catch(function(error) { node.disabled = false; panel.fail(error); });
             }
-            if (pending) text('⏳ ההשקה מתוזמנת ל: ' + new Date(current).toLocaleString('he-IL', { dateStyle: 'full', timeStyle: 'short' }), 'color:#fbbf24;font-size:17px');
-            else text('עד ההשקה כולם (חוץ ממך) יראו מסך ספירה לאחור. ברגע ההשקה: הסרט האדום, ברכה, סיור ומתנת הצטרפות.', 'color:#94a3b8');
+            if (pending) text('⏳ ההשקה ' + who + ' מתוזמנת ל: ' + new Date(current).toLocaleString('he-IL', { dateStyle: 'full', timeStyle: 'short' }), 'color:#fbbf24;font-size:17px');
+            else text((user ? 'עד ההשקה המשתמש יראה' : 'עד ההשקה כולם (חוץ ממך) יראו') + ' מסך ספירה לאחור. ברגע ההשקה: הסרט האדום, ברכה, סיור ומתנת הצטרפות.', 'color:#94a3b8');
             var input = panel.make('input', 'display:block;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;background:#0b0f19;border:1px solid #334155;color:#fff;font-size:17px;color-scheme:dark');
             input.type = 'datetime-local';
             input.id = 'launchInput';
             input.setAttribute('aria-label', 'תאריך ושעת ההשקה');
             var start = new Date(pending ? current : Date.now() + 86400000);
             input.value = new Date(start.getTime() - start.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-            panel.body.appendChild(input);
+            holder.appendChild(input);
             function chosen() {
                 var at = new Date(input.value).getTime();
                 if (!(at > Date.now())) { showToast('בחרו תאריך ושעה בעתיד', 'fas fa-pen text-amber-400'); return 0; }
@@ -3449,12 +3523,14 @@
             save.id = 'launchSave';
             var preview = panel.button('👁️ תצוגה מקדימה (רק אצלי)', '#7c2d12', function() { var at = chosen(); if (at) window.showLaunchScreen(at, { preview: true }); });
             preview.id = 'launchPreview';
-            panel.body.append(save, preview);
+            holder.append(save, preview);
             if (pending) {
                 var cancel = panel.button('✖ ביטול ההשקה (האתר נפתח מיד)', '#334155', function() { send(0, 'ההשקה בוטלה', cancel); });
                 cancel.id = 'launchCancel';
-                panel.body.appendChild(cancel);
+                holder.appendChild(cancel);
             }
+            }
+            load(picker.value());
         }
 
         function openAnnounceModal() {
@@ -3466,13 +3542,13 @@
             modal.style.cssText = 'position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.85);display:flex;padding:16px;overflow-y:auto';
             var button = 'width:100%;padding:12px;border-radius:10px;color:#fff;font-weight:800;margin-top:10px;';
             modal.innerHTML = '<div style="margin:auto;width:100%;max-width:440px;box-sizing:border-box;background:#171b26;border:1px solid #334155;border-radius:18px;padding:20px;color:#fff">' +
-                '<h2 style="font-size:20px;font-weight:800;margin-bottom:12px">📢 הודעה לכל המשתמשים</h2>' +
+                '<h2 style="font-size:20px;font-weight:800;margin-bottom:12px">📢 הודעה קופצת</h2><div id="announceTo"></div>' +
                 '<textarea id="announceText" rows="4" maxlength="300" placeholder="כתבו את ההודעה..." style="width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b0f19;color:#fff;font-size:16px"></textarea>' +
                 '<div style="display:flex;gap:8px;margin-top:10px">' +
                 '<button type="button" id="announceSmall" style="flex:1;padding:11px 6px;border-radius:10px;color:#fff;font-weight:800;border:2px solid #334155">📢 רגילה (קטנה)</button>' +
                 '<button type="button" id="announceBig" style="flex:1;padding:11px 6px;border-radius:10px;color:#fff;font-weight:800;border:2px solid #334155">📜 גדולה (גלויה)</button></div>' +
                 '<button type="button" id="announcePreview" style="' + button + 'background:#7c2d12">👁️ תצוגה מקדימה (רק אצלי)</button>' +
-                '<button type="button" id="announceSend" style="' + button + 'background:#e62429">שליחה לכולם</button>' +
+                '<button type="button" id="announceSend" style="' + button + 'background:#e62429">שליחה</button>' +
                 '<button type="button" id="announceClose" style="' + button + 'background:#334155">סגירה</button></div>';
             document.body.appendChild(modal);
             function run(promise, done) {
@@ -3480,6 +3556,7 @@
                     .catch(function(error) { showToast('לא הצליח (' + (error.code || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400'); });
             }
             modal.querySelector('#announceClose').onclick = function() { modal.remove(); };
+            var picker = window.targetPicker(modal.querySelector('#announceTo'));
             var big = false, sizes = [modal.querySelector('#announceSmall'), modal.querySelector('#announceBig')];
             function choose(value) {
                 big = value;
@@ -3500,7 +3577,8 @@
             modal.querySelector('#announceSend').onclick = function() {
                 var text = modal.querySelector('#announceText').value.trim();
                 if (!text) { showToast('כתבו הודעה לפני השליחה', 'fas fa-pen text-amber-400'); return; }
-                run(window.sendAnnouncement(text, big), 'ההודעה נשלחה לכולם');
+                var to = picker.value();
+                run(window.sendAnnouncement(text, big, to && to.uid), 'ההודעה נשלחה ' + (to ? 'ל' + (to.name || to.email || '') : 'לכולם'));
             };
         }
 
@@ -3584,6 +3662,7 @@
         // כפתור כניסת המנהל מוצג רק לאימייל שבכללי Firebase
         function setOwner(value) {
             isOwner = value;
+            if (window.refreshShelf) window.refreshShelf();
             document.getElementById('adminLockBtn').style.display = value ? '' : 'none';
             updateUsersButton();
         }
@@ -4938,9 +5017,22 @@
             console.error(error);
             window.showToast('השינויים נשמרים רק במכשיר הזה (' + ((error && error.code) || 'שגיאה') + ')', 'fas fa-exclamation-triangle text-red-400');
         }
+        async function pullMerge(uid) {
+            const number = loadNumber;
+            const snapshot = await withTimeout(getDoc(userDoc(uid)));
+            if (number !== loadNumber || !snapshot.exists()) return false;
+            return window.mergeCloud(JSON.parse(snapshot.data().data));
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden || !cloudReady || !activeUser || readSupport() || supportBlocked) return;
+            pullMerge(activeUser.uid).then((changed) => { if (changed) { window.paintStyle(); window.publishStyle(window.myStyle()); } }).catch((error) => console.warn('refresh', error.code));
+        });
         async function pushNow(uid) {
             clearTimeout(saveTimer);
             saveTimer = null;
+            const number = loadNumber;
+            try { await pullMerge(uid); } catch (error) { syncProblem(error); return; }
+            if (number !== loadNumber) return;
             const json = JSON.stringify(window.collectData());
             try {
                 await withTimeout(setDoc(userDoc(uid), { data: json, updated: Date.now() }));
@@ -4994,13 +5086,14 @@
             ownerError = '';
             const me = activeUser.uid;
             setDoc(doc(db, 'shared', 'owner'), { checked: Date.now(), uid: me })
-                .then(() => { if (number === loadNumber) { window.ownerUid = me; window.setOwner(true); ownerKnown = true; applyClosure(); applyLaunch(); window.giveOwnerTitle(); } })
+                .then(() => { if (number === loadNumber) { window.ownerUid = me; window.setOwner(true); ownerKnown = true; applyClosure(); applyLaunch(); window.giveOwnerTitle(); window.publishStyle(window.myStyle()); } })
                 .catch((error) => {
                     if (number !== loadNumber) return;
                     ownerError = error.code || 'error';
                     ownerKnown = true;
                     applyClosure();
                     applyLaunch();
+                    window.publishStyle(window.myStyle());
                     getDoc(doc(db, 'shared', 'owner')).then((snapshot) => { window.ownerUid = (snapshot.exists() && snapshot.data().uid) || null; }).catch(() => {});
                 });
         }
@@ -5065,6 +5158,7 @@
         }
         window.sharedWatch = (name, callback) => onSnapshot(doc(db, 'shared', name), (snapshot) => callback(snapshot.exists() ? snapshot.data() : null, !!snapshot.metadata?.fromCache), (error) => console.warn(name, error.code));
         window.sharedSave = (name, data) => setDoc(doc(db, 'shared', name), data);
+        window.sharedRead = async (name) => { const d = await getDoc(doc(db, 'shared', name)); return d.exists() ? d.data() : null; };
         window.readDirectory = async () => (await getDocs(collection(db, 'directory'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
         window.userCoins = async (uid) => (await readCoins(uid)).total;
         // amount חיובי מוסיף, שלילי מוריד (לא מתחת לאפס). מחזיר את הסכום החדש
@@ -5128,8 +5222,7 @@
         document.getElementById('accountProfileToggle').addEventListener('click', showProfileTime);
         // ===== הודעה חיה לכולם (shared/announcement: כולם קוראים, רק המנהל כותב) =====
         let stopAnnouncement = null;
-        let lastAnnouncement = null; // null = עוד לא התקבל כלום מהשרת
-        window.sendAnnouncement = (text, big) => setDoc(doc(db, 'shared', 'announcement'), { text, big: !!big, created: Date.now() });
+        window.sendAnnouncement = (text, big, uid) => setDoc(doc(db, 'shared', uid ? 'announcement_' + uid : 'announcement'), { text, big: !!big, created: Date.now() });
         // ההודעות מוצגות במקום קבוע על המסך: מעל פס התקדמות הצפייה (כפי שהוא בראש הדף), גם אם גוללים
         function placeAnnouncements(stack) {
             const label = document.getElementById('progressText')?.parentElement;
@@ -5169,10 +5262,11 @@
         window.showUpdatedNotice = () => showAnnouncement('✅ האתר עודכן', true);
         function watchAnnouncement(user) {
             if (stopAnnouncement) { stopAnnouncement(); stopAnnouncement = null; }
-            lastAnnouncement = null;
             document.querySelectorAll('#liveMessages .live-message:not([data-updated])').forEach((box) => box.remove());
             if (!user) return;
-            stopAnnouncement = onSnapshot(doc(db, 'shared', 'announcement'), (snapshot) => {
+            const listen = (name) => {
+            let lastAnnouncement = null; // null = עוד לא התקבל כלום מהשרת
+            return onSnapshot(doc(db, 'shared', name), (snapshot) => {
                 const data = snapshot.exists() ? snapshot.data() : {};
                 const first = lastAnnouncement === null;
                 if (first && snapshot.metadata?.fromCache) return; // מחכים לתשובה מהשרת
@@ -5184,6 +5278,9 @@
                     if (data.big) window.showBigAnnouncement(data.text); else showAnnouncement(data.text);
                 }
             }, (error) => console.error(error));
+            };
+            const stops = [listen('announcement'), listen('announcement_' + user.uid)];
+            stopAnnouncement = () => stops.forEach((stop) => stop());
         }
         // ===== הקפצה: המנהל שולח תמונה מפחידה למשתמש מחובר (shared/scare: כולם קוראים, רק המנהל כותב) =====
         let stopScare = null, lastScare = null;
@@ -5281,9 +5378,9 @@
         // עד שכללי Firebase מעודכנים, השמירה הזו נדחית והעיצוב נראה רק אצלי
         const myVote = () => (chatSettings.vote ? { vote: chatSettings.vote } : {});
         window.refreshPeople = () => renderPeople();
-        window.publishStyle = (style) => { if (activeUser && !readSupport()) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems(), ...myVote() } }, { mergeFields: ['style'] })
+        window.publishStyle = (style) => { if (activeUser && !readSupport() && cloudReady && ownerKnown && gifts !== null && currentUid === activeUser.uid) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems(), ...myVote() } }, { mergeFields: ['style'] })
             // אם כללי Firebase לא מקבלים את רשימת הפריטים, לפחות העיצוב עצמו נשמר
-            .catch(() => setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, ...myVote() } }, { mergeFields: ['style'] }))
+            .catch((error) => { if (error.code !== 'permission-denied') throw error; return setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, ...myVote() } }, { mergeFields: ['style'] }); })
             .catch((error) => console.warn('style', error.code)); };
         async function publishToDirectory(user, data) {
             try { await setDoc(doc(db, 'directory', user.uid), data, { merge: true }); }
@@ -5352,13 +5449,12 @@
             // מי שעוד לא פרסם את הרשימה: לפחות מה שהוא לובש עכשיו. בעל האתר קורא את הרשימה המלאה מהענן
             const worn = ['frame', 'color', 'title', 'theme', 'effect'].filter((kind) => shown[kind]).map((kind) => kind + ':' + shown[kind]);
             const known = [...new Set([...items, ...worn])];
-            let shelf = window.itemsShelf(known, shown, null);
-            card.appendChild(shelf);
-            if (window.ownerUid === activeUser.uid && person.uid !== activeUser.uid) window.userItems(person.uid).then((has) => {
-                const full = window.itemsShelf([...new Set([...known, ...has.bought, ...has.gifts])], shown, null);
-                shelf.replaceWith(full);
-                shelf = full;
-            }).catch((error) => console.warn('items', error.code));
+            if (window.ownerUid === activeUser.uid && person.uid !== activeUser.uid) {
+                const waiting = el('div', 'color:#94a3b8;font-weight:700', '🎒 טוען פריטים...');
+                card.appendChild(waiting);
+                window.userItems(person.uid).then((has) => waiting.replaceWith(window.itemsShelf([...new Set([...known, ...has.bought, ...has.gifts])], shown, null)))
+                    .catch((error) => { console.warn('items', error.code); waiting.replaceWith(window.itemsShelf(known, shown, null)); });
+            } else card.appendChild(window.itemsShelf(known, shown, null));
             if (relation(person.uid) === 'friends') card.appendChild(el('div', 'color:#cbd5e1;font-weight:700', '🤝 אתם חברים'));
             const actions = friendButtons(person);
             actions.style.cssText += ';justify-content:center;max-width:100%';
@@ -6311,7 +6407,7 @@
         }
         // ===== תזמון ההשקה (shared/launch: כולם קוראים, רק המנהל כותב) =====
         const launchDoc = doc(db, 'shared', 'launch');
-        window.setLaunch = (at) => setDoc(launchDoc, { at, created: Date.now() });
+        window.setLaunch = (at, uid) => setDoc(uid ? doc(db, 'shared', 'launch_' + uid) : launchDoc, { at, created: Date.now() });
         window.launchAt = () => launchTime;
         let stopLaunch = null, launchTime = 0, launchLoaded = false, readyNumber = 0;
         function stopLaunchWatch() {
@@ -6334,12 +6430,23 @@
             else if (screen) return;
             maybeFirstEntry();
         }
+        // שני מועדים: לכולם, ואישי למשתמש. מועד עתידי קובע, ואחרת האחרון שעבר
         function watchLaunch() {
-            stopLaunch = onSnapshot(launchDoc, (snapshot) => {
-                launchTime = (snapshot.exists() && snapshot.data().at) || 0;
-                launchLoaded = true;
-                applyLaunch();
-            }, (error) => { console.error(error); launchLoaded = true; applyLaunch(); });
+            const times = {}, wanted = activeUser ? 2 : 1;
+            const listen = (key, ref) => {
+                const update = (at) => {
+                    times[key] = at;
+                    if (Object.keys(times).length < wanted) return;
+                    const all = Object.values(times), ahead = all.filter((t) => t > Date.now());
+                    launchTime = Math.max(0, ...(ahead.length ? ahead : all));
+                    launchLoaded = true;
+                    applyLaunch();
+                };
+                return onSnapshot(ref, (snapshot) => update((snapshot.exists() && snapshot.data().at) || 0), (error) => { console.error(error); update(0); });
+            };
+            const stops = [listen('all', launchDoc)];
+            if (activeUser) stops.push(listen('mine', doc(db, 'shared', 'launch_' + activeUser.uid)));
+            stopLaunch = () => stops.forEach((stop) => stop());
         }
         // ברכה, פתיחת האתר, סיור ומתנה: פעם אחת לכל חשבון, ופעם אחת אחרי ההשקה. רק כשהאתר באמת פתוח בפניו
         function maybeFirstEntry() {
@@ -6598,6 +6705,7 @@
                 }
             };
             stopSupport = onSnapshot(supportDoc(user.uid), (snapshot) => {
+                if (!snapshot.exists() && snapshot.metadata?.fromCache) return;
                 stamp = (snapshot.exists() && snapshot.data().at) || 0;
                 apply();
                 window.setCoinGrant(snapshot.exists() ? snapshot.data().coins : null);
@@ -6667,6 +6775,7 @@
             let data = local;
             if (!failure) data = unsynced ? local : (cloud || local || window.takeLegacyData());
             window.showUserData(user.uid, data);
+            if (cloud && data !== cloud && window.mergeCloud(cloud)) window.paintStyle();
             cloudReady = !failure;
             keepUnsynced = !failure || local !== null;
             window.onDataChanged = dataChanged;
@@ -9055,7 +9164,21 @@
     // ===== תוספות: מפת מסע, רצף ימים, וכלי מנהל חדשים =====
     // הכול נשמר ב-shared/* (רק המנהל כותב, כולם קוראים), בהגדרות הפרטיות, ובעיצוב הציבורי
     (function () {
-        var state = { event: null, poll: null, board: null, secret: null, rain: null };
+        var state = { event: null, poll: null, board: null, secret: null };
+        var shared = { all: {}, mine: {} };
+        var LIVE = {
+            event: function (d) { return !!d && d.until > Date.now(); },
+            poll: function (d) { return !!d && !!d.id; },
+            board: function (d) { return !!d && !!(d.title || d.text || d.image); },
+            secret: function (d) { return !!d && !!d.id; }
+        };
+        // מה שנשלח אליי באופן אישי קודם; אם אין, מה שלכולם
+        function settle(name) {
+            var next = LIVE[name](shared.mine[name]) ? shared.mine[name] : shared.all[name] || null;
+            if (name === 'poll' && (!next || !state.poll || next.id !== state.poll.id)) { results = null; resultsFor = null; }
+            state[name] = next;
+        }
+        function docName(name, user) { return user ? name + '_' + user.uid : name; }
         var stops = [], uid = null, results = null, resultsFor = null;
 
         function el(tag, css, text) { var n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; }
@@ -9080,6 +9203,58 @@
             card.appendChild(top); back.appendChild(card); document.body.appendChild(back);
             return { back: back, card: card };
         }
+
+        // ---------- בחירת נמען: לכולם או משתמש מסוים, עם חיפוש ----------
+        function userName(u) { return u.name || u.email || 'ללא שם'; }
+        function searchBox(onType) {
+            var n = el('input', 'display:block;width:100%;box-sizing:border-box;margin:0 0 10px;padding:11px;border-radius:12px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            n.type = 'search'; n.placeholder = '🔎 חיפוש משתמש...'; n.className = 'user-search'; n.setAttribute('aria-label', 'חיפוש משתמש');
+            n.oninput = function () { onType(n.value.trim().toLowerCase()); };
+            return n;
+        }
+        // מוסיף פס חיפוש מעל רשימה שכבר צוירה, ומסנן את השורות שלה
+        window.addUserSearch = function (container, selector, typed) {
+            container.querySelector(':scope > .user-search')?.remove();
+            function filter(q) {
+                container.querySelectorAll(selector).forEach(function (row) {
+                    var hit = !q || (row.dataset.search || row.textContent).toLowerCase().indexOf(q) !== -1;
+                    row.style.display = hit ? (row.dataset.display || '') : 'none';
+                });
+            }
+            container.querySelectorAll(selector).forEach(function (row) { row.dataset.display = row.style.display; });
+            var box = searchBox(filter);
+            box.value = typed || '';
+            var first = container.querySelector(selector);
+            if (first) first.parentNode === container ? container.insertBefore(box, first) : container.prepend(box); else container.appendChild(box);
+            if (typed) filter(typed.trim().toLowerCase());
+            return box;
+        };
+        window.targetPicker = function (parent, onPick) {
+            var chosen = null, users = [], query = '';
+            var box = el('div', 'margin:0 0 12px;padding:10px;border-radius:14px;background:#0b0f19;border:1px solid #2b3352;text-align:right'); box.className = 'target-picker';
+            var title = el('div', 'font-weight:900;margin-bottom:8px;overflow-wrap:anywhere;color:#fbbf24');
+            var every = btn('👥 לכולם', '#334155', function () { choose(null); }, 'width:100%;margin-bottom:8px'); every.className = 'target-all';
+            var rows = el('div', 'max-height:170px;overflow-y:auto');
+            function draw() {
+                title.textContent = 'למי? ' + (chosen ? '👤 ' + userName(chosen) : '👥 לכולם');
+                every.style.background = chosen ? '#334155' : '#15803d';
+                rows.replaceChildren();
+                var hits = users.filter(function (u) { return !query || (userName(u) + ' ' + (u.email || '')).toLowerCase().indexOf(query) !== -1; });
+                if (!hits.length) rows.appendChild(el('div', 'color:#94a3b8;font-weight:700;padding:6px', users.length ? 'לא נמצא משתמש' : 'טוען...'));
+                hits.forEach(function (u) {
+                    var on = chosen && chosen.uid === u.uid;
+                    var row = btn((on ? '✓ ' : '👤 ') + userName(u), on ? '#15803d' : '#1e293b', function () { choose(u); }, 'display:block;width:100%;text-align:right;margin-bottom:5px;padding:9px 12px;overflow-wrap:anywhere');
+                    row.className = 'target-user';
+                    rows.appendChild(row);
+                });
+            }
+            function choose(u) { chosen = u; draw(); if (onPick) onPick(chosen); }
+            box.append(title, every, searchBox(function (q) { query = q; draw(); }), rows);
+            parent.appendChild(box);
+            draw();
+            window.loadUsers().then(function (list) { users = list; draw(); }).catch(function (error) { rows.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+            return { value: function () { return chosen; }, box: box };
+        };
 
         // ---------- רצף ימים ----------
         var PRIZES = [[3, 1], [7, 2], [14, 3], [30, 5]];
@@ -9117,44 +9292,58 @@
             var key = currentCategory === 'upcoming' || currentCategory === 'ratings' ? 'mcu' : currentCategory;
             var list = moviesData.filter(function (m) { return inList(m, key); });
             if (key === 'spiderman') list.sort(function (a, b) { return spideyRank(a) - spideyRank(b); });
-            var seen = list.filter(function (m) { return watchedMovies.indexOf(m.id) !== -1; }).length;
-            var next = list.findIndex(function (m) { return watchedMovies.indexOf(m.id) === -1; });
-            var v = sheet('mapSheet', '🗺️ מפת המסע', '#38bdf8');
-            v.card.appendChild(el('div', 'font-weight:900;color:#fbbf24;margin-bottom:10px', 'עברתם ' + seen + ' מתוך ' + list.length + ' תחנות'));
-            var STEP = 112, XS = [50, 78, 50, 22];
-            var path = el('div', 'position:relative;height:' + (list.length * STEP + 30) + 'px;direction:ltr;border-radius:16px;background:radial-gradient(circle at 20% 10%,#1e3a8a55,transparent 40%),radial-gradient(circle at 80% 60%,#7f1d1d55,transparent 40%),#080b14;overflow:hidden');
-            var points = list.map(function (m, i) { return [XS[i % 4], i * STEP + 55]; });
-            var line = function (to, color, dash) {
-                var d = points.slice(0, to).map(function (p, i) {
-                    if (!i) return 'M' + p[0] + ' ' + p[1];
-                    var q = points[i - 1];
-                    return 'C' + q[0] + ' ' + (q[1] + STEP / 2) + ' ' + p[0] + ' ' + (p[1] - STEP / 2) + ' ' + p[0] + ' ' + p[1];
-                }).join('');
-                return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"' + (dash ? ' stroke-dasharray="3 12"' : '') + '/>';
-            };
-            path.innerHTML = '<svg viewBox="0 0 100 ' + (list.length * STEP + 30) + '" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">' +
-                line(list.length, '#475569', true) + line(next === -1 ? list.length : next + 1, '#fbbf24') + '</svg>';
+            function done(m) { return watchedMovies.indexOf(m.id) !== -1; }
+            var seen = list.filter(done).length;
+            var next = list.findIndex(function (m) { return !done(m); });
+            var percent = list.length ? Math.round(seen * 100 / list.length) : 0;
+            var v = sheet('mapSheet', '', '#fbbf24');
+            v.back.style.padding = '8px';
+            v.card.className = 'jm-card';
+            v.card.style.cssText = 'margin:auto;width:100%;max-width:600px;box-sizing:border-box;flex-shrink:0;color:#fff;text-align:center;border-radius:24px;border:1px solid #3b3f66;overflow:clip;' +
+                'background:radial-gradient(circle at 15% 8%,#312e8155,transparent 30%),radial-gradient(circle at 85% 40%,#7f1d1d55,transparent 28%),radial-gradient(circle at 20% 75%,#0e749055,transparent 26%),#07080f';
+            v.card.replaceChildren();
+
+            var head = el('div'); head.className = 'jm-head';
+            var close = btn('✕', '#1e293b', function () { v.back.remove(); }, 'width:38px;height:38px;padding:0;border-radius:50%;flex-shrink:0');
+            close.className = 'sheet-close';
+            var ring = el('div'); ring.className = 'jm-ring';
+            ring.style.background = 'conic-gradient(#fbbf24 ' + percent * 3.6 + 'deg,#262b45 0)';
+            ring.appendChild(el('span', '', percent + '%'));
+            var words = el('div', 'flex:1;min-width:0;text-align:right');
+            words.append(el('h2', 'font-size:21px;font-weight:900;line-height:1.2', 'מפת המסע'), el('div', 'font-size:13px;font-weight:800;color:#a5b4fc', seen + ' מתוך ' + list.length + ' תחנות'));
+            head.append(ring, words, close);
+            v.card.appendChild(head);
+
+            var path = el('div'); path.className = 'jm-path';
             var here = null;
             list.forEach(function (m, i) {
-                var done = watchedMovies.indexOf(m.id) !== -1;
-                var stop = el('button', 'position:absolute;left:' + points[i][0] + '%;top:' + (points[i][1] - 34) + 'px;transform:translateX(-50%);width:120px;background:none;border:0;padding:0;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px');
-                stop.type = 'button'; stop.className = 'map-stop';
-                var ring = el('span', 'position:relative;display:flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:50%;background:#1e293b;font-size:24px;font-weight:900;border:4px solid ' + (done ? '#fbbf24' : i === next ? '#e62429' : '#475569') + (done ? ';box-shadow:0 0 16px #fbbf24' : ''));
-                ring.textContent = String(i + 1);
-                if (m.poster) { var img = el('img', 'position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover' + (done || i === next ? '' : ';filter:grayscale(1) brightness(.55)')); img.src = m.poster; img.alt = ''; img.onerror = function () { img.remove(); }; ring.appendChild(img); }
-                if (done) ring.appendChild(el('span', 'position:absolute;bottom:-4px;right:-4px;width:24px;height:24px;border-radius:50%;background:#16a34a;font-size:13px;display:flex;align-items:center;justify-content:center', '✓'));
-                stop.append(ring, el('span', 'font-size:11px;font-weight:800;line-height:1.2;direction:rtl;background:#0b0f19cc;border-radius:6px;padding:1px 5px', m.title));
-                if (i === next) {
-                    here = stop;
-                    var hero = el('span', 'position:absolute;top:-30px;font-size:13px;font-weight:900;background:#e62429;border-radius:99px;padding:3px 10px;white-space:nowrap;direction:rtl;animation:exHop 1s ease-in-out infinite', '🦸 אתם כאן');
-                    stop.appendChild(hero);
-                }
+                var row = el('div'); row.className = 'jm-row ' + (i % 2 ? 'jm-left' : 'jm-right') + (done(m) ? ' jm-done' : i === next ? ' jm-now' : '');
+                var node = el('span', '', done(m) ? '✓' : String(i + 1)); node.className = 'jm-node';
+                var stop = el('button'); stop.type = 'button'; stop.className = 'map-stop';
+                var art = el('span'); art.className = 'jm-art';
+                art.appendChild(el('span', '', '🎬'));
+                if (m.poster) { var img = el('img'); img.loading = 'lazy'; img.src = m.poster; img.alt = ''; img.onerror = function () { this.remove(); }; art.appendChild(img); }
+                var number = el('span', '', '#' + (i + 1)); number.className = 'jm-num'; art.appendChild(number);
+                var name = el('span', '', m.title); name.className = 'jm-title';
+                var year = el('span', '', String(m.year || '')); year.className = 'jm-status';
+                var status = el('span', '', done(m) ? '✓ נצפה' : i === next ? '▶ התחנה הבאה' : 'עוד לפניכם'); status.className = 'jm-status';
+                stop.append(art, name, year, status);
+                if (i === next) { here = stop; var hero = el('span', '', '🦸 אתם כאן'); hero.className = 'jm-here'; stop.appendChild(hero); }
                 stop.onclick = function () { v.back.remove(); window.openModal(m.id); };
-                path.appendChild(stop);
+                row.append(stop, node);
+                path.appendChild(row);
             });
+            var finish = el('div'); finish.className = 'jm-finish' + (next === -1 && list.length ? ' jm-won' : '');
+            finish.append(el('div', 'font-size:54px;line-height:1.2', '🏆'), el('div', 'font-weight:900;font-size:18px', next === -1 ? 'סיימתם את כל המסע!' : 'קו הסיום'),
+                el('div', 'font-weight:700;font-size:13px;color:#a5b4fc', next === -1 ? 'אלופים' : 'עוד ' + (list.length - seen) + ' תחנות'));
+            path.appendChild(finish);
             v.card.appendChild(path);
-            if (next === -1 && list.length) v.card.appendChild(el('div', 'font-size:20px;font-weight:900;color:#4ade80;margin-top:12px', '🏆 סיימתם את כל המסע!'));
-            if (here) setTimeout(function () { here.scrollIntoView({ block: 'center' }); }, 60);
+            if (here) {
+                var jump = btn('📍 לתחנה שלי', 'linear-gradient(90deg,#e62429,#b45309)', function () { here.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+                jump.className = 'jm-jump';
+                v.card.appendChild(jump);
+                setTimeout(function () { here.scrollIntoView({ block: 'center' }); }, 60);
+            }
         }
 
         // ---------- האזור בראש הדף: כפתורים, לוח חדשות, אירוע, סקר, אתגר סודי ----------
@@ -9280,18 +9469,18 @@
         window.extrasStart = function (user) {
             stops.forEach(function (stop) { stop(); });
             stops = []; uid = user; painted = ''; results = null; resultsFor = null;
-            state = { event: null, poll: null, board: null, secret: null, rain: null };
+            state = { event: null, poll: null, board: null, secret: null };
+            shared = { all: {}, mine: {} };
             document.getElementById('secretSpot')?.remove();
             window.setHonors(null);
             if (!user) { paint(); return; }
             ['event', 'poll', 'board', 'secret'].forEach(function (name) {
-                stops.push(window.sharedWatch(name, function (data) {
-                    if (name === 'poll' && (!data || !state.poll || data.id !== state.poll.id)) { results = null; resultsFor = null; }
-                    state[name] = data; paint(); placeSecret();
-                }));
+                [['all', name], ['mine', name + '_' + user]].forEach(function (x) {
+                    stops.push(window.sharedWatch(x[1], function (data) { shared[x[0]][name] = data; settle(name); paint(); placeSecret(); }));
+                });
             });
             stops.push(window.sharedWatch('honors', function (data) { window.setHonors(data); }));
-            stops.push(window.sharedWatch('items', function (data) { window.setCustomItems(data && data.list); painted = ''; paint(); }));
+            stops.push(window.sharedWatch('items', function (data, fromCache) { if (!data && fromCache) return; window.setCustomItems(data && data.list); painted = ''; paint(); }));
             var last = null;
             stops.push(window.sharedWatch('rain', function (data, fromCache) {
                 var first = last === null;
@@ -9299,10 +9488,11 @@
                 var at = (data && data.created) || 0;
                 if (at === last) return;
                 last = at;
+                if (data && data.to && data.to !== '*' && data.to !== uid) return;
                 if (!first && !document.hidden && Math.abs(Date.now() - at) < 120000) rain(data.kind);
             }));
         };
-        setInterval(function () { if (!uid) return; updateStreak(); paint(); placeSecret(); }, 1000);
+        setInterval(function () { if (!uid) return; ['event', 'poll', 'board', 'secret'].forEach(settle); updateStreak(); paint(); placeSecret(); }, 1000);
 
         // ---------- מטבעות כפולים ----------
         function double() { return state.event && state.event.until > Date.now(); }
@@ -9345,8 +9535,23 @@
         }
         function need(text) { showToast(text, 'fas fa-pen text-amber-400'); return null; }
 
+        // בורר נמען למעלה, ומתחתיו התוכן של אותו נמען
+        function targeted(title, name, render) {
+            var panel = adminWindow(title), holder = panel.body, turn = 0;
+            var picker = window.targetPicker(holder, load);
+            var body = el('div'); holder.appendChild(body);
+            function load(user) {
+                var mine = ++turn;
+                var view = { modal: panel.modal, body: body, make: panel.make, button: panel.button, user: user, doc: name && docName(name, user), who: user ? 'ל' + userName(user) : 'לכולם' };
+                if (!name) { body.replaceChildren(); render(view, null); return; }
+                body.replaceChildren(panel.make('p', 'color:#94a3b8', 'טוען...'));
+                window.sharedRead(view.doc).then(function (data) { if (mine !== turn) return; body.replaceChildren(); render(view, data); })
+                    .catch(function (error) { if (mine === turn) body.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
+            }
+            load(picker.value());
+        }
         function pollTool() {
-            var panel = adminWindow('🗳️ סקרים'), p = state.poll;
+            targeted('🗳️ סקרים', 'poll', function (panel, p) {
             if (p && p.id) {
                 label(panel, 'הסקר הפעיל: ' + p.question);
                 var box = panel.make('div', 'margin-top:6px', 'טוען תוצאות...');
@@ -9358,7 +9563,7 @@
                         box.appendChild(panel.make('div', 'display:flex;justify-content:space-between;gap:8px;padding:8px 10px;background:#0b0f19;border-radius:8px;margin-bottom:4px;font-weight:800', option + ' — ' + n + ' קולות'));
                     });
                 }).catch(function () { box.textContent = 'לא הצלחנו לטעון תוצאות'; });
-                var stop = act(panel, 'סגירת הסקר', '#7f1d1d', function () { return window.sharedSave('poll', { id: 0 }); }, 'הסקר נסגר');
+                var stop = act(panel, 'סגירת הסקר', '#7f1d1d', function () { return window.sharedSave(panel.doc, { id: 0 }); }, 'הסקר נסגר');
                 stop.id = 'pollClose';
                 label(panel, 'או סקר חדש במקומו:');
             }
@@ -9367,60 +9572,64 @@
             act(panel, 'פרסום הסקר', '#7e22ce', function () {
                 var options = opts.map(function (n) { return n.value.trim(); }).filter(Boolean);
                 if (!q.value.trim() || options.length < 2) return need('כתבו שאלה ולפחות 2 תשובות');
-                return window.sharedSave('poll', { id: Date.now(), question: q.value.trim(), options: options });
-            }, 'הסקר פורסם').id = 'pollSend';
+                return window.sharedSave(panel.doc, { id: Date.now(), question: q.value.trim(), options: options });
+            }, 'הסקר פורסם ' + panel.who).id = 'pollSend';
+            });
         }
         function eventTool() {
-            var panel = adminWindow('🎉 אירוע מטבעות כפולים');
-            if (double()) {
-                label(panel, 'האירוע פעיל עד ' + new Date(state.event.until).toLocaleString('he-IL'));
-                act(panel, 'עצירת האירוע', '#7f1d1d', function () { return window.sharedSave('event', { until: 0 }); }, 'האירוע נעצר').id = 'eventStop';
+            targeted('🎉 אירוע מטבעות כפולים', 'event', function (panel, current) {
+            if (LIVE.event(current)) {
+                label(panel, 'האירוע פעיל ' + panel.who + ' עד ' + new Date(current.until).toLocaleString('he-IL'));
+                act(panel, 'עצירת האירוע', '#7f1d1d', function () { return window.sharedSave(panel.doc, { until: 0 }); }, 'האירוע נעצר').id = 'eventStop';
             } else label(panel, 'כמה זמן המטבעות יהיו כפולים?');
             [['שעה', 1], ['יום', 24], ['סוף שבוע (3 ימים)', 72], ['שבוע', 168]].forEach(function (x) {
-                var n = act(panel, x[0], '#b45309', function () { return window.sharedSave('event', { until: Date.now() + x[1] * 3600000 }); }, 'האירוע התחיל');
+                var n = act(panel, x[0], '#b45309', function () { return window.sharedSave(panel.doc, { until: Date.now() + x[1] * 3600000 }); }, 'האירוע התחיל ' + panel.who);
                 n.className = 'event-length';
+            });
             });
         }
         function rainTool() {
-            var panel = adminWindow('🌧️ גשם על המסך');
-            label(panel, 'כל מי שמחובר עכשיו יראה את זה 4 שניות');
+            targeted('🌧️ גשם על המסך', null, function (panel) {
+            label(panel, 'מי שמחובר עכשיו יראה את זה 4 שניות');
             [['👑 זהב וקונפטי', 'crown'], ['❄️ שלג', 'snow'], ['🕷️ עכבישים', 'spiders'], ['💖 לבבות', 'hearts'], ['🛡️ מגנים', 'shields'], ['🌿 עלים', 'groot']].forEach(function (x) {
                 var n = panel.button(x[0], '#0e7490', function () {
                     n.disabled = true;
-                    window.sharedSave('rain', { kind: x[1], created: Date.now() }).then(function () { toast('נשלח לכולם'); }).catch(failed).then(function () { setTimeout(function () { n.disabled = false; }, 4000); });
+                    window.sharedSave('rain', { kind: x[1], created: Date.now(), to: panel.user ? panel.user.uid : '*' }).then(function () { toast('נשלח ' + panel.who); }).catch(failed).then(function () { setTimeout(function () { n.disabled = false; }, 4000); });
                 });
                 n.className = 'rain-kind'; panel.body.appendChild(n);
             });
+            });
+        }
+        function honorsWith(change) {
+            var h = window.honors();
+            return window.sharedSave('honors', Object.assign({ titles: h.titles || {}, star: h.star || '', allTitle: h.allTitle || '' }, change));
         }
         function titleTool() {
-            var panel = adminWindow('🏅 תואר אישי');
-            panel.users(function (user) {
-                var current = (window.honors().titles || {})[user.uid] || '';
-                panel.body.replaceChildren();
-                label(panel, 'תואר עבור ' + (user.name || user.email || 'ללא שם'));
+            targeted('🏅 תואר אישי', null, function (panel) {
+                var h = window.honors(), user = panel.user;
+                var current = user ? (h.titles || {})[user.uid] || '' : h.allTitle || '';
+                label(panel, 'תואר ' + panel.who);
                 var text = input(panel, 'למשל: 🦅 העין של הצוות', current); text.id = 'titleText'; text.maxLength = 30;
                 function write(value) {
-                    var h = window.honors(), titles = Object.assign({}, h.titles);
+                    if (!user) return honorsWith({ allTitle: value });
+                    var titles = Object.assign({}, window.honors().titles);
                     if (value) titles[user.uid] = value; else delete titles[user.uid];
-                    return window.sharedSave('honors', { titles: titles, star: h.star || '' });
+                    return honorsWith({ titles: titles });
                 }
-                act(panel, 'שמירת התואר', '#15803d', function () { return text.value.trim() ? write(text.value.trim()) : need('כתבו תואר'); }, 'התואר ניתן').id = 'titleSave';
+                act(panel, 'שמירת התואר', '#15803d', function () { return text.value.trim() ? write(text.value.trim()) : need('כתבו תואר'); }, 'התואר ניתן ' + panel.who).id = 'titleSave';
                 if (current) act(panel, 'הסרת התואר', '#7f1d1d', function () { return write(''); }, 'התואר הוסר');
             });
         }
         function starTool() {
-            var panel = adminWindow('🏆 משתמש השבוע');
-            function write(value) { return window.sharedSave('honors', { titles: window.honors().titles || {}, star: value }); }
-            panel.users(function (user) {
-                write(user.uid).then(function () { panel.modal.remove(); toast('נבחר משתמש השבוע: ' + (user.name || user.email || '')); }).catch(failed);
+            targeted('🏆 משתמש השבוע', null, function (panel) {
+                label(panel, panel.user ? userName(panel.user) + ' יקבל זוהר זהב' : 'כולם יקבלו זוהר זהב');
+                act(panel, 'לתת את התואר', '#a16207', function () { return honorsWith({ star: panel.user ? panel.user.uid : '*' }); }, 'ניתן ' + panel.who).id = 'starSave';
+                if (window.honors().star) act(panel, 'ביטול הבחירה הנוכחית', '#7f1d1d', function () { return honorsWith({ star: '' }); }, 'בוטל');
             });
-            if (window.honors().star) {
-                var clear = panel.button('ביטול הבחירה הנוכחית', '#7f1d1d', function () { write('').then(function () { panel.modal.remove(); toast('בוטל'); }).catch(failed); });
-                panel.body.before(clear);
-            }
         }
         function makerTool() {
-            var panel = adminWindow('🛒 יצרן פריטים'), list = window.customItems();
+            targeted('🛒 יצרן פריטים', null, function (panel) {
+            var list = window.customItems();
             var KINDS = [['title', 'תואר'], ['color', 'צבע לשם'], ['frame', 'מסגרת'], ['theme', 'רקע לאתר']];
             function select(options) {
                 var n = panel.make('select', 'width:100%;box-sizing:border-box;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
@@ -9436,21 +9645,25 @@
             act(panel, 'הוספה לחנות', '#be185d', function () {
                 var text = name.value.trim();
                 if (!text) return need('כתבו שם לפריט');
-                if (list.length >= 60) return need('יש כבר 60 פריטים, מחקו כמה');
+                if (window.customItems().length >= 60) return need('יש כבר 60 פריטים, מחקו כמה');
                 var item = { kind: kind.value, id: 'x' + Date.now(), name: kind.value === 'title' ? (emoji.value.trim() || '🏷️') + ' ' + text : text, color: color.value, rarity: rarity.value };
-                return window.sharedSave('items', { list: list.concat(item) });
-            }, 'הפריט נוסף לחנות', function () { panel.modal.remove(); }).id = 'makerSend';
+                if (panel.user) item.to = panel.user.uid;
+                return window.sharedSave('items', { list: window.customItems().concat(item) });
+            }, 'הפריט נוסף לחנות ' + panel.who).id = 'makerSend';
+            list = list.filter(function (x) { return !panel.user || x.to === panel.user.uid; });
             if (list.length) label(panel, 'הפריטים שיצרתם:');
             list.forEach(function (item) {
                 var del = panel.button('🗑 ' + item.name, '#1e293b', function () {
                     if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'למחוק? מי שקנה יקבל את המטבעות בחזרה. לחצו שוב'; del.style.background = '#e62429'; return; }
-                    window.sharedSave('items', { list: list.filter(function (x) { return x.id !== item.id; }) }).then(function () { panel.modal.remove(); toast('נמחק'); }).catch(failed);
+                    window.sharedSave('items', { list: window.customItems().filter(function (x) { return x.id !== item.id; }) }).then(function () { panel.modal.remove(); toast('נמחק'); }).catch(failed);
                 });
                 panel.body.appendChild(del);
             });
+            });
         }
         function boardTool() {
-            var panel = adminWindow('📌 לוח חדשות'), b = state.board || {}, image = b.image || '';
+            targeted('📌 לוח חדשות', 'board', function (panel, data) {
+            var b = data || {}, image = b.image || '';
             label(panel, 'ההודעה נשארת בראש האתר עד שמורידים אותה');
             var title = input(panel, 'כותרת', b.title); title.id = 'boardTitle'; title.maxLength = 60;
             var text = input(panel, 'טקסט', b.text, 'area'); text.id = 'boardText'; text.rows = 4; text.maxLength = 500;
@@ -9475,44 +9688,44 @@
             act(panel, 'פרסום בלוח', '#b91c1c', function () {
                 if (!title.value.trim() && !text.value.trim() && !image) return need('כתבו משהו או צרפו תמונה');
                 if (image.length > 600000) return need('התמונה גדולה מדי');
-                return window.sharedSave('board', { title: title.value.trim(), text: text.value.trim(), image: image, at: Date.now() });
-            }, 'פורסם').id = 'boardSend';
-            if (b.title || b.text || b.image) act(panel, 'הורדה מהאתר', '#334155', function () { return window.sharedSave('board', { title: '', text: '', image: '', at: Date.now() }); }, 'הלוח הוסר').id = 'boardRemove';
+                return window.sharedSave(panel.doc, { title: title.value.trim(), text: text.value.trim(), image: image, at: Date.now() });
+            }, 'פורסם ' + panel.who).id = 'boardSend';
+            if (b.title || b.text || b.image) act(panel, 'הורדה מהאתר', '#334155', function () { return window.sharedSave(panel.doc, { title: '', text: '', image: '', at: Date.now() }); }, 'הלוח הוסר').id = 'boardRemove';
+            });
         }
         function secretTool() {
-            var panel = adminWindow('🔍 אתגר סודי'), s = state.secret;
+            targeted('🔍 אתגר סודי', 'secret', function (panel, s) {
             label(panel, 'סמל 🕷️ יתחבא באתר. מי שמוצא אותו מקבל מטבעות, פעם אחת.');
             var hint = input(panel, 'רמז (לא חובה)'); hint.id = 'secretHint'; hint.maxLength = 80;
             var coins = input(panel, 'כמה מטבעות? (1 עד 10)', '3', 'number'); coins.id = 'secretCoins';
             act(panel, 'להחביא', '#15803d', function () {
                 var n = Math.floor(Number(coins.value));
                 if (!(n >= 1 && n <= 10)) return need('כתבו מספר בין 1 ל-10');
-                return window.sharedSave('secret', { id: Date.now(), coins: n, hint: hint.value.trim() });
-            }, 'הסמל הוחבא').id = 'secretSend';
-            if (s && s.id) act(panel, 'ביטול האתגר הפעיל', '#7f1d1d', function () { return window.sharedSave('secret', { id: 0 }); }, 'האתגר בוטל');
+                return window.sharedSave(panel.doc, { id: Date.now(), coins: n, hint: hint.value.trim() });
+            }, 'הסמל הוחבא ' + panel.who).id = 'secretSend';
+            if (s && s.id) act(panel, 'ביטול האתגר הפעיל', '#7f1d1d', function () { return window.sharedSave(panel.doc, { id: 0 }); }, 'האתגר בוטל');
+            });
         }
 
         window.addAdminTools = function (modal) {
-            var exit = modal.querySelector('#accessExit');
-            if (!exit) return;
-            var box = el('div', 'margin-top:16px;padding-top:12px;border-top:1px solid #334155');
-            box.appendChild(el('div', 'font-weight:900;color:#fbbf24;margin-bottom:8px', '✨ כלים חדשים'));
-            var grid = el('div', 'display:grid;grid-template-columns:1fr 1fr;gap:8px');
-            [['toolPoll', '🗳️ סקרים', '#7e22ce', pollTool], ['toolEvent', '🎉 מטבעות כפולים', '#b45309', eventTool],
-             ['toolRain', '🌧️ גשם על המסך', '#0e7490', rainTool], ['toolTitle', '🏅 תואר אישי', '#15803d', titleTool],
-             ['toolMaker', '🛒 יצרן פריטים', '#be185d', makerTool], ['toolBoard', '📌 לוח חדשות', '#b91c1c', boardTool],
-             ['toolStar', '🏆 משתמש השבוע', '#a16207', starTool], ['toolSecret', '🔍 אתגר סודי', '#166534', secretTool]].forEach(function (t) {
-                var n = btn(t[1], t[2], function () { if (!tools()) return; modal.remove(); t[3](); }, 'min-height:56px;font-size:14px');
-                n.id = t[0]; grid.appendChild(n);
+            var after = modal.querySelector('#accessStats');
+            if (!after) return;
+            var css = 'display:block;width:100%;padding:13px;border-radius:10px;font-size:16px;font-weight:800;margin-top:10px';
+            [['toolPoll', '🗳️\u2003סקרים', '#7e22ce', pollTool], ['toolEvent', '🎉\u2003מטבעות כפולים', '#b45309', eventTool],
+             ['toolRain', '🌧️\u2003גשם על המסך', '#0e7490', rainTool], ['toolTitle', '🏅\u2003תואר אישי', '#15803d', titleTool],
+             ['toolMaker', '🛒\u2003יצרן פריטים', '#be185d', makerTool], ['toolBoard', '📌\u2003לוח חדשות', '#b91c1c', boardTool],
+             ['toolStar', '🏆\u2003משתמש השבוע', '#a16207', starTool], ['toolSecret', '🔍\u2003אתגר סודי', '#166534', secretTool]].forEach(function (t) {
+                var n = btn(t[1], t[2], function () { if (!tools()) return; modal.remove(); t[3](); }, css);
+                n.id = t[0]; after.after(n); after = n;
             });
-            box.appendChild(grid);
-            exit.before(box);
         };
 
         var style = document.createElement('style');
         style.textContent = '@keyframes exFlame{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.08) rotate(2deg)}}@keyframes exHop{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}' +
             '@keyframes exStar{0%,100%{box-shadow:0 0 0 3px #fbbf24,0 0 14px #fbbf24}50%{box-shadow:0 0 0 3px #fff3b0,0 0 30px 8px #f59e0b}}.star-glow{animation:exStar 1.8s ease-in-out infinite !important}' +
             '@media (prefers-reduced-motion:reduce){#mapSheet *,#streakSheet *,.star-glow{animation:none!important}}';
+        style.textContent += ".jm-head{position:sticky;top:-8px;z-index:6;display:flex;align-items:center;gap:12px;padding:12px 14px;background:#0d0f1cf2;border-bottom:1px solid #3b3f66}\n.jm-ring{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.jm-ring span{width:46px;height:46px;border-radius:50%;background:#0d0f1c;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fbbf24}\n.jm-path{position:relative;direction:ltr;padding:18px 10px 24px}\n.jm-path::before{content:'';position:absolute;top:0;bottom:120px;left:50%;width:6px;margin-left:-3px;border-radius:9px;background:repeating-linear-gradient(#3b3f66 0 12px,transparent 12px 22px)}\n.jm-unused{position:relative;z-index:2;width:max-content;margin:6px auto 14px;padding:4px 16px;border-radius:99px;background:linear-gradient(90deg,#1e1b4b,#312e81);border:1px solid #6366f1;font-weight:900;font-size:13px;letter-spacing:1px}\n.jm-row{position:relative;display:flex;margin-bottom:18px}\n.jm-row.jm-right{justify-content:flex-end}\n.jm-row .map-stop{position:relative;width:calc(50% - 28px);max-width:190px;margin:0 8px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:7px 7px 10px;border-radius:18px;border:2px solid #2f3354;background:linear-gradient(160deg,#181b30,#0d0f1c);color:#fff;cursor:pointer;direction:rtl;transition:transform .2s}\n.jm-row .map-stop:hover{transform:translateY(-4px)}\n.jm-row .map-stop::after{content:'';position:absolute;top:50%;width:36px;height:3px;background:#3b3f66}\n.jm-right .map-stop::after{right:100%}\n.jm-left .map-stop::after{left:100%}\n.jm-node{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:34px;height:34px;border-radius:50%;background:#181b30;border:3px solid #4b5080;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px}\n.jm-art{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:#20243f;font-size:34px}\n.jm-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.35) brightness(.6)}\n.jm-num{position:absolute;top:6px;right:6px;background:#000c;border-radius:8px;padding:2px 7px;font-size:11px;font-weight:900}\n.jm-title{font-size:13px;font-weight:900;line-height:1.25;overflow-wrap:anywhere}\n.jm-status{font-size:11px;font-weight:800;color:#8b90bd}\n.jm-done .map-stop{border-color:#fbbf24;box-shadow:0 0 18px #fbbf2455}\n.jm-done .map-stop::after,.jm-done .jm-node{background:#fbbf24;border-color:#fde68a;color:#1a1200}\n.jm-done .jm-art img,.jm-now .jm-art img{filter:none}\n.jm-done .jm-status{color:#4ade80}\n.jm-now .map-stop{border-color:#e62429;animation:jmPulse 1.6s ease-in-out infinite}\n.jm-now .jm-node{background:#e62429;border-color:#fecaca}\n.jm-now .map-stop::after{background:#e62429}\n.jm-now .jm-status{color:#fca5a5}\n.jm-here{position:absolute;top:-13px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#e62429;border:2px solid #fff;border-radius:99px;padding:2px 12px;font-size:12px;font-weight:900}\n.jm-finish{position:relative;z-index:2;width:max-content;max-width:90%;margin:10px auto 0;padding:12px 30px;border-radius:20px;background:#0d0f1c;border:2px dashed #4b5080;direction:rtl}\n.jm-finish.jm-won{border:2px solid #fbbf24;box-shadow:0 0 30px #fbbf24}\n.jm-jump{position:sticky;bottom:6px;z-index:7;margin-bottom:10px;box-shadow:0 6px 20px #000a}\n@keyframes jmPulse{0%,100%{box-shadow:0 0 6px #e62429}50%{box-shadow:0 0 26px 4px #e62429}}\n";
+        style.textContent += '@media (prefers-reduced-motion:reduce){#mapSheet *{animation:none!important}}';
         document.head.appendChild(style);
     })();
     </script>
@@ -9523,7 +9736,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '4e360566e99d';
+        var VERSION = '797eb7c7a816';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
