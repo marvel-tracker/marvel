@@ -1682,18 +1682,21 @@
             "ספיידרמן: מעבר לממדי העכביש": "Spider-Man: Beyond the Spider-Verse",
             // לסרטים האלה עוד אין כרזה רשמית, לכן מוצגת תמונת הדמות מהקומיקס
             "אקס־מן (MCU)": "X-Men",
-            "נובה": "Richard Rider"
+            "נובה": "Richard Rider",
+            "הנוקמים: מלחמות סודיות": "Secret Wars"
         };
-        var COMIC_POSTER_TITLES = ["אקס־מן (MCU)", "נובה"];
+        var COMIC_POSTER_TITLES = ["אקס־מן (MCU)", "נובה", "הנוקמים: מלחמות סודיות"];
+        // סרטים שעוד אין להם כרזה רשמית: מתחת לתמונה הזמנית מופיעה הערה. כשיוצאת כרזה רשמית מסירים מכאן
+        var NO_OFFICIAL_POSTER = COMIC_POSTER_TITLES.concat(["הפנתר השחור 3", "שאנג-צ׳י 2", "גוסט ריידר"]);
         // תמונות שמנהל האתר העלה
-        var UPLOADED_POSTERS = { "הפנתר השחור 3": "images/black-panther-3.jpg", "שאנג-צ׳י 2": "images/shang-chi-2.jpg" };
-        var NOT_ORIGINAL_TEXT = '* התמונה אינה התמונה המקורית של הסרט';
+        var UPLOADED_POSTERS = { "הפנתר השחור 3": "images/black-panther-3.jpg", "שאנג-צ׳י 2": "images/shang-chi-2.jpg", "גוסט ריידר": "images/ghost-rider.jpg" };
+        var NOT_ORIGINAL_TEXT = '* אין עדיין פוסטר רשמי לסרט, זו תמונה זמנית';
         // מחליף כרזה זמנית או אוטומטית; קישור שהוזן ידנית נשאר
         function useUploadedPoster(m) {
             var file = UPLOADED_POSTERS[m.title];
             if (file && m.poster !== file && (!m.poster || m.poster.indexOf('data:image/svg') === 0 || m.poster.indexOf('placehold.co') !== -1 || m.poster === m.autoPoster)) m.poster = m.autoPoster = file;
         }
-        function isNotOriginalPoster(m) { return COMIC_POSTER_TITLES.indexOf(m.title) !== -1 && needsPoster(m); }
+        function isNotOriginalPoster(m) { return NO_OFFICIAL_POSTER.indexOf(m.title) !== -1 && needsPoster(m); }
 
         // מחליף רק קישורים שבורים או כאלה שנטענו אוטומטית; קישור שהזנת בעצמך נשאר
         function needsPoster(m) {
@@ -8990,7 +8993,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'a3026fe83c8f';
+        var VERSION = 'd43c074166d3';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
