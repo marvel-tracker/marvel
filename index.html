@@ -1686,10 +1686,10 @@
         };
         var COMIC_POSTER_TITLES = ["אקס־מן (MCU)", "נובה"];
         // סרטים שעוד אין להם כרזה רשמית: מתחת לתמונה הזמנית מופיעה הערה. כשיוצאת כרזה רשמית מסירים מכאן
-        var NO_OFFICIAL_POSTER = COMIC_POSTER_TITLES.concat(["הפנתר השחור 3", "שאנג-צ׳י 2", "גוסט ריידר"]);
+        var NO_OFFICIAL_POSTER = COMIC_POSTER_TITLES.concat(["גוסט ריידר"]);
         // תמונות שמנהל האתר העלה
         var UPLOADED_POSTERS = { "הפנתר השחור 3": "images/black-panther-3.jpg", "שאנג-צ׳י 2": "images/shang-chi-2.jpg", "גוסט ריידר": "images/ghost-rider.jpg" };
-        var NOT_ORIGINAL_TEXT = '* אין עדיין פוסטר רשמי לסרט, זו תמונה זמנית';
+        var NOT_ORIGINAL_TEXT = '* התמונה אינה התמונה המקורית של הסרט';
         // מחליף כרזה זמנית או אוטומטית; קישור שהוזן ידנית נשאר
         function useUploadedPoster(m) {
             var file = UPLOADED_POSTERS[m.title];
@@ -8992,7 +8992,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'c638e2d1fb1e';
+        var VERSION = '7a4cc2c21ed0';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
