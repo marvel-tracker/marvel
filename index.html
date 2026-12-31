@@ -104,7 +104,6 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
             <div class="flex items-center space-x-4 space-x-reverse cursor-pointer" onclick="window.resetToHome()">
                 <img id="siteLogo" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%232e1065%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230f172a%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%22200%22%20height%3D%22200%22%20rx%3D%2244%22%20fill%3D%22url%28%23g%29%22/%3E%3Cg%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%2213%22%3E%3Cpath%20d%3D%22M100%2024A76%2076%200%200%201%20176%20100%22%20stroke%3D%22%23e62429%22/%3E%3Cpath%20d%3D%22M170%20130A76%2076%200%200%201%2070%20170%22%20stroke%3D%22%23fbbf24%22/%3E%3Cpath%20d%3D%22M40%20148A76%2076%200%200%201%2066%2032%22%20stroke%3D%22%2338bdf8%22/%3E%3Cpath%20d%3D%22M100%2050A50%2050%200%201%201%2052%20112%22%20stroke%3D%22%23a78bfa%22/%3E%3C/g%3E%3Cpath%20d%3D%22M100%2070L109%2091L130%20100L109%20109L100%20130L91%20109L70%20100L91%2091Z%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E" alt="הלוגו של האתר" width="48" height="48" style="width:48px;height:48px;flex-shrink:0">
-                <span class="text-lg md:text-xl font-bold font-heading text-slate-200 hidden sm:inline">מדריך הצפייה המלא</span>
                 <div id="accountUserBar" title="הפרופיל שלי">
                     <button id="accountProfileToggle" type="button" aria-label="הפרופיל שלי" title="הפרופיל שלי" aria-expanded="false" aria-controls="accountProfileModal"><span class="profile-icon" aria-hidden="true"><i class="fas fa-user"></i></span></button>
                 </div>
@@ -5217,7 +5216,10 @@
             });
         }
         // עד שכללי Firebase מעודכנים, השמירה הזו נדחית והעיצוב נראה רק אצלי
-        window.publishStyle = (style) => { if (activeUser && !readSupport()) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems() } }, { mergeFields: ['style'] }).catch((error) => console.warn('style', error.code)); };
+        window.publishStyle = (style) => { if (activeUser && !readSupport()) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems() } }, { mergeFields: ['style'] })
+            // אם כללי Firebase לא מקבלים את רשימת הפריטים, לפחות העיצוב עצמו נשמר
+            .catch(() => setDoc(doc(db, 'directory', activeUser.uid), { style }, { mergeFields: ['style'] }))
+            .catch((error) => console.warn('style', error.code)); };
         async function publishToDirectory(user, data) {
             try { await setDoc(doc(db, 'directory', user.uid), data, { merge: true }); }
             catch (error) { console.error(error); }
@@ -5282,7 +5284,16 @@
             card.appendChild(window.presenceNode(person.uid));
             const shown = window.safeStyle(person);
             const items = (shown.items || []).filter((key) => person.uid === window.ownerUid || !['title:boss', 'title:watcher', 'title:creator', 'frame:crown', 'effect:crown'].includes(key));
-            card.appendChild(window.itemsShelf(items, shown, null));
+            // מי שעוד לא פרסם את הרשימה: לפחות מה שהוא לובש עכשיו. בעל האתר קורא את הרשימה המלאה מהענן
+            const worn = ['frame', 'color', 'title', 'theme', 'effect'].filter((kind) => shown[kind]).map((kind) => kind + ':' + shown[kind]);
+            const known = [...new Set([...items, ...worn])];
+            let shelf = window.itemsShelf(known, shown, null);
+            card.appendChild(shelf);
+            if (window.ownerUid === activeUser.uid && person.uid !== activeUser.uid) window.userItems(person.uid).then((has) => {
+                const full = window.itemsShelf([...new Set([...known, ...has.bought, ...has.gifts])], shown, null);
+                shelf.replaceWith(full);
+                shelf = full;
+            }).catch((error) => console.warn('items', error.code));
             if (relation(person.uid) === 'friends') card.appendChild(el('div', 'color:#cbd5e1;font-weight:700', '🤝 אתם חברים'));
             const actions = friendButtons(person);
             actions.style.cssText += ';justify-content:center;max-width:100%';
@@ -8978,7 +8989,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '6d15783196df';
+        var VERSION = '13edc3ad3d83';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
