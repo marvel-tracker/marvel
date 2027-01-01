@@ -17,7 +17,7 @@
     if (window.siteLang === 'en') {
         document.documentElement.lang = 'en';
         document.documentElement.dir = 'ltr';
-        document.write('<script src="en.js?v=8b4188c4b9"><\/script>');
+        document.write('<script src="en.js?v=d627c48007"><\/script>');
     }
     window.switchLang = function () {
         try { localStorage.setItem('mcu_lang', window.siteLang === 'en' ? 'he' : 'en'); sessionStorage.setItem('mcu_loader', '1'); } catch (e) { return; }
@@ -9232,6 +9232,10 @@
             { title: 'כפתור הנצפו ✅', text: 'לחיצה מציגה רק את הסרטים שסימנתם שצפיתם בהם. לחיצה נוספת מחזירה את כל הסרטים.', find: one('#watchedFilterBtn') },
             { title: 'חיפוש', text: 'כותבים שם של סרט או סדרה כדי למצוא אותו.', find: one('#searchInput') },
             { title: 'התקדמות צפייה', text: 'כאן רואים כמה צפיתם מתוך הרשימה שאתם נמצאים בה.', find: one('#progressBox') },
+            { title: 'רצף ימים 🔥', text: 'כאן רואים כמה ימים ברצף נכנסתם לאתר. לחיצה פותחת את דף הרצף.', find: one('#streakBtn') },
+            { title: 'בתוך דף הרצף', text: 'נכנסים כל יום והרצף גדל. ב-3, 7, 14 ו-30 ימים ברצף מקבלים מטבעות במתנה. אם מפספסים יום, הרצף מתחיל מחדש.', find: one('#streakPrizes'), opens: ['streakBtn', 'streakSheet'] },
+            { title: 'מפת המסע 🗺️', text: 'המפה מציגה את הרשימה שאתם נמצאים בה כמסע, וכל סרט הוא תחנה.', find: one('#mapBtn') },
+            { title: 'בתוך מפת המסע', text: 'זו התחנה הבאה שלכם. מה שכבר ראיתם מסומן ב-✓, ולחיצה על תחנה פותחת את פרטי הסרט.', find: function () { return document.querySelector('#mapSheet .jm-now .map-stop') || document.querySelector('#mapSheet .map-stop'); }, opens: ['mapBtn', 'mapSheet'] },
             { title: 'רשימות', text: 'כל כפתור פותח רשימה אחרת: הכל, MCU, אקס-מן, ספיידרמן, סדרות, סרטים עתידיים ועוד.', find: one('#categoryTabs') },
             { title: 'הדירוגים שלי', text: 'כל הסרטים שדירגתם, במקום אחד.', find: one('#categoryTabs [onclick*="ratings"]') },
             { title: 'רשימה חדשה', text: 'כאן יוצרים רשימה משלכם.', find: one('#addCategoryBtn') },
@@ -9240,7 +9244,8 @@
             { title: 'דירוג סרטים ⭐', text: 'בתוך הסרט כותבים ציון בין 1 ל-10 ולוחצים "שמירה".', find: one('#ratingBox'), movie: true },
             { title: 'מרכז עזרה', text: 'שאלה על האתר? לוחצים כאן. אפשר גם להפעיל מכאן את הסיור שוב.', find: one('#helpBtn') }
         ];
-        var tour = null, at = 0, openedMovie = false, openedChat = false, openedShop = false;
+        var tour = null, at = 0, openedMovie = false, openedChat = false, openedShop = false, openedSheet = '';
+        function closeSheetStep() { if (openedSheet) document.getElementById(openedSheet)?.remove(); openedSheet = ''; }
         function closeShopStep() { if (openedShop) document.getElementById('shopModal')?.remove(); openedShop = false; }
         function closeChatStep() { if (openedChat) document.getElementById('chatClose')?.click(); openedChat = false; }
         function closeMovie() { if (openedMovie && window.closeModal) window.closeModal(); openedMovie = false; }
@@ -9251,6 +9256,7 @@
             closeMovie();
             closeChatStep();
             closeShopStep();
+            closeSheetStep();
             cancelAnimationFrame(frame);
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
@@ -9299,6 +9305,8 @@
             closeMovie();
             closeChatStep();
             closeShopStep();
+            closeSheetStep();
+            if (step.opens) { document.getElementById(step.opens[0])?.click(); openedSheet = step.opens[1]; }
             if (step.shop) { window.openShop(); openedShop = true; }
             if (step.chat) { document.getElementById('chatBtn').click(); openedChat = true; }
             if (step.movie) {
@@ -9483,11 +9491,12 @@
             var flame = el('div', 'font-size:' + size + 'px;line-height:1.2;filter:drop-shadow(0 0 24px #f97316);animation:exFlame 1.2s ease-in-out infinite', '🔥');
             v.card.append(flame, el('div', 'font-size:54px;font-weight:900;color:#fbbf24', String(s.count || 0)),
                 el('div', 'font-weight:900;font-size:18px', 'ימים ברצף'), el('div', 'color:#94a3b8;font-weight:700;margin:4px 0 14px', 'השיא שלכם: ' + (s.best || 0) + ' · נכנסים כל יום כדי שהלהבה לא תכבה'));
+            var prizes = el('div'); prizes.id = 'streakPrizes'; v.card.appendChild(prizes);
             PRIZES.forEach(function (p) {
                 var got = (chatSettings.streakPaid || []).indexOf(p[0]) !== -1;
                 var row = el('div', 'display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:10px 12px;border-radius:12px;font-weight:800;background:' + (got ? '#14351f' : '#0b0f19') + ';border:1px solid ' + (got ? '#22c55e' : '#1e293b'));
                 row.append(el('span', '', (got ? '✅ ' : '🔒 ') + p[0] + ' ימים'), el('span', 'color:#fbbf24', p[1] === 1 ? 'מטבע אחד' : p[1] + ' מטבעות'));
-                v.card.appendChild(row);
+                prizes.appendChild(row);
             });
         }
 
@@ -10303,7 +10312,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '3056b076494c';
+        var VERSION = '5923fc202f92';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
