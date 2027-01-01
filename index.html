@@ -864,8 +864,8 @@
             renderMovies();
         }
         var NEW_TITLES = [
-            { after: "דוקטור סטריינג׳ בממדי הטירוף", movie: { title: "הוקאיי", year: 2021, cat: "series", cats: ["series", "mcu"], poster: "https://en.wikipedia.org/wiki/Special:FilePath/Hawkeye_%22Never_Meet_Your_Heroes%22_poster.jpg", plot: "קלינט ברטון רוצה רק להגיע הביתה למשפחה בחג המולד. כשאיום מהעבר שלו חוזר, הוא משתף פעולה עם קייט בישופ, קשתית צעירה שמעריצה אותו, כדי לחשוף מזימה בניו יורק." } },
-            { after: "הפנתר השחור: ואקנדה לנצח", movie: { title: "שי-האלק", year: 2022, cat: "series", cats: ["series", "mcu"], poster: "https://m.media-amazon.com/images/M/MV5BNjg4ZTQ1MjctNzEyMS00YWM2LTk1ZTQtNDU3ZDJjNjhhMDhkXkEyXkFqcGc@._V1_SX300.jpg", plot: "ג'ניפר וולטרס היא עורכת דין שמקבלת בטעות את הכוחות של בן דודה, ברוס באנר. עכשיו היא צריכה לשלב בין הקריירה, החיים הפרטיים והיותה האלק ירוקה בגובה יותר משני מטרים." } },
+            { after: "דוקטור סטריינג׳ בממדי הטירוף", movie: { title: "הוקאיי", year: 2021, cat: "series", cats: ["series", "mcu"], poster: "images/hawkeye.jpg", plot: "קלינט ברטון רוצה רק להגיע הביתה למשפחה בחג המולד. כשאיום מהעבר שלו חוזר, הוא משתף פעולה עם קייט בישופ, קשתית צעירה שמעריצה אותו, כדי לחשוף מזימה בניו יורק." } },
+            { after: "הפנתר השחור: ואקנדה לנצח", movie: { title: "שי-האלק", year: 2022, cat: "series", cats: ["series", "mcu"], poster: "images/she-hulk.jpg", plot: "ג'ניפר וולטרס היא עורכת דין שמקבלת בטעות את הכוחות של בן דודה, ברוס באנר. עכשיו היא צריכה לשלב בין הקריירה, החיים הפרטיים והיותה האלק ירוקה בגובה יותר משני מטרים." } },
             { after: "וונדה-ויז'ן", movie: { title: "פלקון וחייל החורף", year: 2021, cat: "series", poster: "", plot: "אחרי סוף המשחק, סם וילסון ובאקי בארנס מתמודדים עם המורשת של קפטן אמריקה. העלילה מתרחשת ב-2024." } },
             { after: "איירון מן 2", movie: { title: "הענק הירוק המדהים", year: 2008, cat: "mcu", poster: "", plot: "ברוס באנר נמצא במנוסה מהצבא ומחפש תרופה לכוח שהופך אותו להאלק." } },
             { before: "דוקטור סטריינג׳ בממדי הטירוף", movie: { title: "הנצחיים", year: 2021, cat: "mcu", poster: "", plot: "הנצחיים, גזע קדום שחי בסתר על כדור הארץ אלפי שנים, מתאחדים מחדש כדי להגן על האנושות מפני הדוויאנטים." } },
@@ -1797,7 +1797,6 @@
             "המוטנטים החדשים": "The New Mutants (film)",
             "לוגאן": "Logan (film)",
             "פלקון וחייל החורף": "The Falcon and the Winter Soldier",
-            "הוקאיי": "Hawkeye (miniseries)",
             "הנוקמים: דומסדיי": "Avengers: Doomsday",
             "קפטן אמריקה: הנוקם הראשון": "Captain America: The First Avenger",
             "קפטן מארוול": "Captain Marvel (film)",
@@ -1865,12 +1864,12 @@
         // סרטים שעוד אין להם כרזה רשמית: מתחת לתמונה הזמנית מופיעה הערה. כשיוצאת כרזה רשמית מסירים מכאן
         var NO_OFFICIAL_POSTER = COMIC_POSTER_TITLES.slice();
         // תמונות שמנהל האתר העלה
-        var UPLOADED_POSTERS = { "הפנתר השחור 3": "images/black-panther-3.jpg", "שאנג-צ׳י 2": "images/shang-chi-2.jpg", "גוסט ריידר": "images/ghost-rider.jpg" };
+        var UPLOADED_POSTERS = { "הפנתר השחור 3": "images/black-panther-3.jpg", "שאנג-צ׳י 2": "images/shang-chi-2.jpg", "גוסט ריידר": "images/ghost-rider.jpg", "הוקאיי": "images/hawkeye.jpg", "שי-האלק": "images/she-hulk.jpg" };
         var NOT_ORIGINAL_TEXT = '* התמונה אינה התמונה המקורית של הסרט';
         // מחליף כרזה זמנית או אוטומטית; קישור שהוזן ידנית נשאר
         function useUploadedPoster(m) {
             var file = UPLOADED_POSTERS[m.title];
-            if (file && m.poster !== file && (!m.poster || m.poster.indexOf('data:image/svg') === 0 || m.poster.indexOf('placehold.co') !== -1 || m.poster === m.autoPoster)) m.poster = m.autoPoster = file;
+            if (file && m.poster !== file && (!m.poster || m.poster.indexOf('data:image/svg') === 0 || m.poster.indexOf('placehold.co') !== -1 || m.poster === m.autoPoster || /Hawkeye_%22Never_Meet|MV5BNjg4ZTQ1MjctNzEyMS/.test(m.poster))) m.poster = m.autoPoster = file;
         }
         function isNotOriginalPoster(m) { return NO_OFFICIAL_POSTER.indexOf(m.title) !== -1 && needsPoster(m); }
 
@@ -10304,7 +10303,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '944a6124a889';
+        var VERSION = '3056b076494c';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
