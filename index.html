@@ -17,7 +17,7 @@
     if (window.siteLang === 'en') {
         document.documentElement.lang = 'en';
         document.documentElement.dir = 'ltr';
-        document.write('<script src="en.js?v=91569d4c6a"><\/script>');
+        document.write('<script src="en.js?v=7373ebb81f"><\/script>');
     }
     window.switchLang = function () {
         try { localStorage.setItem('mcu_lang', window.siteLang === 'en' ? 'he' : 'en'); sessionStorage.setItem('mcu_loader', '1'); } catch (e) { return; }
@@ -111,6 +111,31 @@
             #feedbackModal, #feedbackModal *, #helpModal, #helpModal *, #chatModal, #chatModal * { scrollbar-width:none !important; -ms-overflow-style:none; overscroll-behavior:contain; }
             #feedbackModal ::-webkit-scrollbar, #helpModal ::-webkit-scrollbar, #chatModal ::-webkit-scrollbar { display:none !important; width:0 !important; height:0 !important; }
         }
+    </style>
+    <style id="polish">
+        body { background-image:radial-gradient(circle at 8% 0%,rgba(230,36,41,.13),transparent 38%),radial-gradient(circle at 96% 18%,rgba(56,189,248,.09),transparent 36%),radial-gradient(circle at 50% 100%,rgba(168,85,247,.09),transparent 45%); background-attachment:fixed; }
+        ::selection { background:#e62429; color:#fff; }
+        header.glass-panel { background:rgba(17,23,37,.86); border-bottom-color:rgba(230,36,41,.35); box-shadow:0 10px 30px -12px rgba(0,0,0,.8),0 1px 0 rgba(230,36,41,.18); }
+        button { transition:filter .18s, translate .18s, scale .12s, box-shadow .18s, border-color .18s, background-color .18s, color .18s; }
+        button:not(:disabled):active { scale:.96; }
+        @media (hover:hover) {
+            button:not(:disabled):hover { filter:brightness(1.12); }
+            header button:hover, #categoryTabs button:hover { translate:0 -2px; box-shadow:0 8px 18px -8px rgba(0,0,0,.9); }
+            .movie-card:hover { border-color:rgba(248,113,113,.55); box-shadow:0 18px 35px -10px rgba(230,36,41,.5),0 0 0 1px rgba(248,113,113,.25); }
+        }
+        button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid #38bdf8; outline-offset:2px; }
+        input, select, textarea { transition:border-color .18s, box-shadow .18s; }
+        input:not([type=checkbox]):not([type=radio]):not([type=range]):focus, textarea:focus, select:focus { box-shadow:0 0 0 3px rgba(230,36,41,.22); }
+        #categoryTabs button { box-shadow:inset 0 1px 0 rgba(255,255,255,.07); }
+        .movie-card { background:linear-gradient(170deg,rgba(38,49,73,.92),rgba(17,22,36,.94)); border-color:rgba(148,163,184,.18); }
+        .movie-card > div:first-child::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.14) 50%,transparent 60%) no-repeat; background-size:250% 100%; background-position:150% 0; transition:background-position .7s; }
+        @media (hover:hover) { .movie-card:hover > div:first-child::after { background-position:-50% 0; } }
+        div[id$="Modal"].fixed, #toolModal { backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+        div[id$="Modal"].fixed > *, #toolModal > div { box-shadow:0 30px 70px -20px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.05),inset 0 1px 0 rgba(255,255,255,.07); animation:polishIn .24s ease-out; }
+        @keyframes polishIn { from { opacity:0; translate:0 14px; } }
+        * { scrollbar-color:#475569 transparent; }
+        footer { border-top-color:rgba(230,36,41,.25); }
+        @media (prefers-reduced-motion:reduce) { button, .movie-card > div:first-child::after { transition:none; } div[id$="Modal"].fixed > *, #toolModal > div { animation:none; } }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between custom-scrollbar">
@@ -1147,7 +1172,7 @@
         // אפקט לפרופיל: ציור על שכבה מעל הכרטיס, לא חוסם לחיצות ונעלם אחרי 4 שניות
         window.playEffect = function(card, id) {
             if (!shopItem('effect', id) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            var W = card.clientWidth, H = card.clientHeight, ratio = Math.min(window.devicePixelRatio || 1, 2), LIFE = 4;
+            var W = card.clientWidth, H = Math.max(card.clientHeight, card.scrollHeight), ratio = Math.min(window.devicePixelRatio || 1, 2), LIFE = 4;
             var canvas = document.createElement('canvas');
             canvas.className = 'profile-effect';
             canvas.dataset.effect = id;
@@ -1351,6 +1376,8 @@
             var began = null;
             function frame(now) {
                 if (!canvas.isConnected) return;
+                // הכרטיס גדל (למשל כשהפריטים נטענו): מציירים מחדש על כל המלבן
+                if (card.scrollHeight > H + 4 || Math.abs(card.clientWidth - W) > 4) { canvas.remove(); window.playEffect(card, id); return; }
                 if (began === null) began = now;
                 var t = (now - began) / 1000;
                 if (t >= LIFE) { canvas.remove(); return; }
@@ -9542,7 +9569,7 @@
     // ===== תוספות: מפת מסע, רצף ימים, וכלי מנהל חדשים =====
     // הכול נשמר ב-shared/* (רק המנהל כותב, כולם קוראים), בהגדרות הפרטיות, ובעיצוב הציבורי
     (function () {
-        var state = { event: null, poll: null, board: null, secret: null, limits: null, season: null };
+        var state = { event: null, poll: null, board: null, secret: null, limits: null, season: null, seasonauto: null };
         var shared = { all: {}, mine: {} };
         var LIVE = {
             event: function (d) { return !!d && d.until > Date.now(); },
@@ -9550,7 +9577,8 @@
             board: function (d) { return !!d && !!(d.title || d.text || d.image); },
             secret: function (d) { return !!d && !!d.id && (!d.until || d.until > Date.now()); },
             limits: function (d) { return !!d && !!d.id; },
-            season: function (d) { return !!d && !!d.id && !!SEASONS[d.kind] && (!d.until || d.until > Date.now()); }
+            season: function (d) { return !!d && !!d.id && !!SEASONS[d.kind] && (!d.until || d.until > Date.now()); },
+            seasonauto: function (d) { return !!d && !!d.id; }
         };
         // מה שנשלח אליי באופן אישי קודם; אם אין, מה שלכולם
         function settle(name) {
@@ -9847,15 +9875,16 @@
         window.extrasStart = function (user) {
             stops.forEach(function (stop) { stop(); });
             stops = []; uid = user; painted = ''; others = null; othersFor = null; closePopup(); trial = null; document.getElementById('seasonTrial')?.remove();
-            state = { event: null, poll: null, board: null, secret: null, limits: null, season: null };
+            state = { event: null, poll: null, board: null, secret: null, limits: null, season: null, seasonauto: null };
+            autoKnown = false;
             shared = { all: {}, mine: {} };
             document.getElementById('secretSpot')?.remove();
             window.setHonors(null);
             dress();
             if (!user) { paint(); return; }
-            ['event', 'poll', 'board', 'secret', 'limits', 'season'].forEach(function (name) {
+            ['event', 'poll', 'board', 'secret', 'limits', 'season', 'seasonauto'].forEach(function (name) {
                 [['all', name], ['mine', name + '_' + user]].forEach(function (x) {
-                    stops.push(window.sharedWatch(x[1], function (data) { shared[x[0]][name] = data; settle(name); paint(); placeSecret(); if (name === 'poll') drawPopup(); if (name === 'season') dress(); }));
+                    stops.push(window.sharedWatch(x[1], function (data) { shared[x[0]][name] = data; settle(name); paint(); placeSecret(); if (name === 'poll') drawPopup(); if (name === 'season' || name === 'seasonauto') { if (x[0] === 'all' && name === 'seasonauto') autoKnown = true; dress(); } }));
                 });
             });
             stops.push(window.sharedWatch('honors', function (data) { window.setHonors(data); }));
@@ -9871,7 +9900,7 @@
                 if (!first && !document.hidden && Math.abs(Date.now() - at) < 120000) rain(data.kind);
             }));
         };
-        setInterval(function () { if (!uid) return; ['event', 'poll', 'board', 'secret', 'limits', 'season'].forEach(settle); updateStreak(); paint(); placeSecret(); tickLimits(); tickSeason(); tickPoll(); tickWin(); }, 1000);
+        setInterval(function () { if (!uid) return; ['event', 'poll', 'board', 'secret', 'limits', 'season', 'seasonauto'].forEach(settle); updateStreak(); paint(); placeSecret(); tickLimits(); tickSeason(); tickPoll(); tickWin(); }, 1000);
         function tickWin() { if (ready() && window.newDailyCoins() > 0 && !document.getElementById('pollPopup') && !busy()) window.showCoinPopup?.(); }
         function tickLimits() {
             var node = document.getElementById('secretTime');
@@ -9984,6 +10013,7 @@
             event: [function (d) { return d.until > Date.now(); }, function (d) { return 'מטבעות כפולים עד ' + new Date(d.until).toLocaleString('he-IL'); }, { until: 0 }, 'אין כרגע אירוע'],
             board: [function (d) { return !!(d.title || d.text || d.image); }, function (d) { return d.title || d.text || 'תמונה'; }, { title: '', text: '', image: '', at: 0 }, 'הלוח ריק'],
             limits: [function (d) { return !!d.id; }, function (d) { return TIMED.filter(function (x) { return d[x[0]]; }).map(function (x) { return x[1] + ': ' + d[x[0]] + ' שניות'; }).join(', ') || 'בלי הגבלה'; }, { id: 0 }, 'אין הגבלת זמן'],
+            seasonauto: [function (d) { return !!(d.off || d.skip); }, function (d) { return d.off ? 'החגים האוטומטיים כבויים' : 'החג של היום נמחק'; }, { id: 0 }, 'אין כיבויים'],
             season: [function (d) { return LIVE.season(d); }, function (d) { return seasonTitle(d) + ' · ' + timeLeft(d.until); }, { id: 0 }, 'אין כרגע אירוע']
         };
         function addShared(parent, name) {
@@ -10072,8 +10102,145 @@
             ['🍃 עונות השנה', 'spring sun autumn winter'],
             ['🕯️ ימי זיכרון (שקט, בלי אנימציות)', 'shoah memorial']
         ];
+        // ---------- חגים אוטומטיים: נדלקים לבד לפי התאריך בישראל ----------
+        var autoKnown = false, autoCache = { at: 0, value: null };
+        var DAY = 86400000;
+        function calendar(cal, date, month) {
+            var out = {};
+            new Intl.DateTimeFormat('en-u-ca-' + cal, { year: 'numeric', month: month, day: 'numeric', timeZone: 'UTC' }).formatToParts(date)
+                .forEach(function (p) { out[p.type] = p.value; });
+            return { y: out.year || out.relatedYear, m: out.month, d: parseInt(out.day, 10) };
+        }
+        var dayCache = {};
+        function dayInfo(t) {
+            if (dayCache[t]) return dayCache[t];
+            var date = new Date(t);
+            return (dayCache[t] = { t: t, gy: date.getUTCFullYear(), gm: date.getUTCMonth() + 1, gd: date.getUTCDate(), dow: date.getUTCDay(), h: calendar('hebrew', date, 'long'), i: calendar('islamic-umalqura', date, 'numeric'), c: calendar('chinese', date, 'numeric') });
+        }
+        function heb(month, from, to) { return function (x) { return x.h.m === month && x.h.d >= from && x.h.d <= (to || from); }; }
+        function greg(month, from, to) { return function (x) { return x.gm === month && x.gd >= from && x.gd <= (to || from); }; }
+        // ימים שזזים כדי לא ליפול על שבת
+        function independence(x) {
+            var d = x.h.d, w = x.dow;
+            return x.h.m === 'Iyar' && ((d === 5 && w !== 5 && w !== 6 && w !== 1) || ((d === 4 || d === 3) && w === 4) || (d === 6 && w === 2));
+        }
+        function shoah(x) { var d = x.h.d, w = x.dow; return x.h.m === 'Nisan' && ((d === 27 && w !== 5 && w !== 0) || (d === 26 && w === 4) || (d === 28 && w === 1)); }
+        function easter(y) {
+            var a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+            var l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+            return Date.UTC(y, Math.floor(n / 31) - 1, n % 31 + 1, 12);
+        }
+        // [אירוע, מאיזו שעה בערב שלפני, בדיקה, עד איזו שעה]. הראשון שמתאים מנצח
+        var AUTO = [
+            ['shoah', 20, shoah],
+            ['memorial', 20, function (x) { return independence(dayInfo(x.t + DAY)); }, 20],
+            ['independence', 20, independence],
+            ['yomkippur', 14, heb('Tishri', 10)],
+            ['purim', 17, function (x) { return (x.h.m === 'Adar' || x.h.m === 'Adar II') && x.h.d === 14; }],
+            ['mimouna', 20, heb('Nisan', 22)],
+            ['roshhashana', 17, heb('Tishri', 1, 2)],
+            ['simchattorah', 17, heb('Tishri', 22)],
+            ['shavuot', 17, heb('Sivan', 6)],
+            ['lagbaomer', 17, heb('Iyar', 18)],
+            ['jerusalem', 17, heb('Iyar', 28)],
+            ['tubishvat', 17, heb('Shevat', 15)],
+            ['tubeav', 17, heb('Av', 15)],
+            ['sigd', 17, heb('Heshvan', 29)],
+            ['family', 24, heb('Shevat', 30)],
+            ['christmas', 24, greg(12, 24, 25)],
+            ['novygod', 24, greg(12, 31)],
+            ['newyear', 24, greg(1, 1)],
+            ['halloween', 24, greg(10, 31)],
+            ['valentine', 24, greg(2, 14)],
+            ['easter', 24, function (x) { return x.t === easter(x.gy); }],
+            ['thanksgiving', 24, function (x) { return x.gm === 11 && x.dow === 4 && x.gd >= 22 && x.gd <= 28; }],
+            ['patrick', 24, greg(3, 17)],
+            ['women', 24, greg(3, 8)],
+            ['fools', 24, greg(4, 1)],
+            ['summer', 24, greg(7, 1)],
+            ['school', 24, greg(9, 1)],
+            ['carnival', 24, function (x) { return x.t === easter(x.gy) - 47 * DAY; }],
+            ['chinese', 24, function (x) { return x.c.m === '1' && x.c.d === 1; }],
+            ['eidfitr', 18, function (x) { return x.i.m === '10' && x.i.d <= 3; }],
+            ['eidadha', 18, function (x) { return x.i.m === '12' && x.i.d >= 10 && x.i.d <= 13; }],
+            ['hanukkah', 16, function (x) { for (var n = 0; n < 8; n++) if (heb('Kislev', 25)(dayInfo(x.t - n * DAY))) return true; return false; }],
+            ['sukkot', 17, heb('Tishri', 15, 21)],
+            ['pesach', 17, heb('Nisan', 15, 21)],
+            ['ramadan', 18, function (x) { return x.i.m === '9'; }]
+        ];
+        function autoYear(kind, x) {
+            if (/^(eidfitr|eidadha|ramadan)$/.test(kind)) return x.i.y;
+            var rule = AUTO.filter(function (a) { return a[0] === kind; })[0];
+            return rule[1] === 24 ? x.gy : x.h.y;
+        }
+        function autoAt(now) {
+            var p = {};
+            new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' })
+                .formatToParts(now).forEach(function (q) { p[q.type] = Number(q.value); });
+            var today = dayInfo(Date.UTC(p.year, p.month - 1, p.day, 12)), tomorrow = dayInfo(today.t + DAY);
+            for (var i = 0; i < AUTO.length; i++) {
+                var rule = AUTO[i], hit = null;
+                if ((!rule[3] || p.hour < rule[3]) && rule[2](today)) hit = today;
+                else if (p.hour >= rule[1] && rule[2](tomorrow)) hit = tomorrow;
+                if (hit) return { id: 'auto:' + rule[0] + ':' + autoYear(rule[0], hit), kind: rule[0], auto: true };
+            }
+            return null;
+        }
+        function autoToday() {
+            if (Date.now() - autoCache.at > 30000 || Date.now() < autoCache.at) {
+                try { autoCache = { at: Date.now(), value: autoAt(new Date()) }; }
+                catch (e) { console.warn('auto season', e); autoCache = { at: Date.now(), value: null }; }
+            }
+            return autoCache.value;
+        }
+        window.autoSeasonAt = autoAt;
+        function autoNow() {
+            var set = state.seasonauto || {}, a = autoKnown && !set.off ? autoToday() : null;
+            return a && set.skip !== a.id ? a : null;
+        }
+        // החגים הקרובים, לחלון של המנהל
+        function upcoming(count) {
+            var list = [], seen = {}, current = autoToday();
+            if (current) seen[current.id] = true;
+            for (var n = 1; n < 400 && list.length < count; n++) {
+                var at = new Date(Date.now() + n * DAY); at.setUTCHours(9, 0, 0, 0);
+                var a = autoAt(at);
+                if (a && !seen[a.id]) { seen[a.id] = true; list.push({ kind: a.kind, at: at }); }
+            }
+            return list;
+        }
+        function autoCard(body, reopen) {
+            var card = el('div', 'margin-top:12px;padding:14px;border-radius:16px;border:1px solid #334155;background:linear-gradient(160deg,#1e293b,#111522)'); card.id = 'autoSeason';
+            var set = state.seasonauto || {}, current = autoToday();
+            card.appendChild(el('div', 'font-weight:900;font-size:17px', set.off ? '🗓️ חגים אוטומטיים: כבויים' : '🗓️ חגים אוטומטיים: פועלים'));
+            card.appendChild(el('div', 'color:#94a3b8;font-weight:700;font-size:13px;margin-top:2px', 'כל חג נדלק לבד בתאריך שלו. אירוע שהפעלתם ידנית קודם לו.'));
+            function line(label, kind, extra) {
+                var row = el('div', 'display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-weight:800;font-size:14px');
+                row.append(el('span', 'color:#fbbf24', label), el('span', '', SEASONS[kind][0]), el('span', '', SEASONS[kind][1]));
+                if (extra) { var when = el('span', 'color:#94a3b8', extra); when.dataset.raw = '1'; row.appendChild(when); }
+                card.appendChild(row);
+            }
+            if (current) line('היום:', current.kind, '');
+            else card.appendChild(el('div', 'margin-top:8px;color:#cbd5e1;font-weight:800;font-size:14px', 'אין היום חג'));
+            upcoming(4).forEach(function (u) { line('בקרוב:', u.kind, u.at.toLocaleDateString(window.siteLang === 'en' ? 'en-GB' : 'he-IL', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'Asia/Jerusalem' })); });
+            var picker = window.targetPicker(card, null, { multi: true, selected: [] });
+            function send(data) {
+                var who = picker.value();
+                saveTargets('seasonauto', who.length ? who : [null], Object.assign({ id: Date.now(), off: false, skip: '' }, data))
+                    .then(function () { toast('נשמר'); setTimeout(reopen, 300); }).catch(failed);
+            }
+            var toggle = btn(set.off ? '▶️ הפעלת החגים האוטומטיים' : '⏸️ כיבוי החגים האוטומטיים', set.off ? '#15803d' : '#475569', function () { send({ off: !set.off }); }, 'width:100%;margin-top:8px');
+            toggle.id = 'autoToggle'; card.appendChild(toggle);
+            if (current && !set.off) {
+                var skipped = set.skip === current.id;
+                var skip = btn(skipped ? '↩️ החזרת החג של היום' : '🗑️ מחיקת החג של היום', skipped ? '#1d4ed8' : '#7f1d1d', function () { send({ skip: skipped ? '' : current.id }); }, 'width:100%;margin-top:8px');
+                skip.id = 'autoSkip'; card.appendChild(skip);
+            }
+            body.appendChild(card);
+            addShared(body, 'seasonauto');
+        }
         var trial = null, dressed = '';
-        function nowSeason() { return trial || state.season; }
+        function nowSeason() { return trial || state.season || autoNow(); }
         function seasonTitle(d) { var x = SEASONS[d.kind]; return x[0] + ' ' + x[1]; }
         function dress() {
             var d = uid && nowSeason(), key = d ? d.id + d.kind : '';
@@ -10124,10 +10291,10 @@
         }
         function tickSeason() {
             dress();
-            var d = state.season;
+            var d = state.season || autoNow();
             if (trial || !d || !uid || SEASONS[d.kind][5] === 'none' || !ready() || busy()) return;
             var key = 'mcu_season_' + uid;
-            try { if (localStorage.getItem(key) === String(d.id)) return; localStorage.setItem(key, String(d.id)); } catch (e) { return; }
+            try { var seen = (localStorage.getItem(key) || '').split(','); if (seen.indexOf(String(d.id)) !== -1) return; localStorage.setItem(key, seen.concat(d.id).filter(Boolean).slice(-40).join(',')); } catch (e) { return; }
             splash(d);
         }
         function seasonCard(d) {
@@ -10147,6 +10314,7 @@
             function grid() {
                 body.replaceChildren(el('div', 'color:#cbd5e1;font-weight:700;line-height:1.5;margin-bottom:4px', 'בוחרים חג או אירוע, וכל האתר מתלבש בהתאם: צבעים, קישוטים וברכה.'));
                 addShared(body, 'season');
+                autoCard(body, function () { if (document.getElementById('autoSeason')) grid(); });
                 var find = el('input', 'margin-top:12px'); find.className = 'adm-search'; find.type = 'search'; find.id = 'seasonSearch'; find.placeholder = '🔎 חיפוש חג או אירוע...';
                 find.oninput = function () {
                     var q = find.value.trim().toLowerCase();
@@ -10689,7 +10857,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = 'eebb0f90c5a4';
+        var VERSION = '4259878b7bf3';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
