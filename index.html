@@ -985,7 +985,7 @@
             // תואר מהחנות שנבחר כשהיה בחינם חוזר לתואר הבלעדי
             var current = window.myStyle().title, item = shopItem('title', current);
             var unpaid = item && item.rarity !== 'exclusive' && !window.ownsItem('title:' + current);
-            if (chatSettings.ownerTitle && !unpaid) return;
+            if (chatSettings.ownerTitle && (!unpaid || gifts === null)) return;
             var equipped = window.myStyle();
             equipped.title = 'boss';
             if (!equipped.frame) equipped.frame = 'crown';
@@ -1386,6 +1386,7 @@
         };
         document.getElementById('accountProfileToggle').addEventListener('click', function() { window.paintMyItems(); setTimeout(window.playMyEffect, 60); });
         function saveShop(changes) {
+            if (changes.equipped) changes.equippedAt = Date.now();
             chatSettings = Object.assign({}, chatSettings, changes);
             writeStored('settings', chatSettings);
             window.paintStyle();
@@ -1538,12 +1539,16 @@
                 if (extra.length) put(name, mine.concat(extra));
             });
             if (cloud.paid) put('paid', Object.assign({}, cloud.paid, next.paid));
+            if (Number(cloud.voteAt || 0) > Number(next.voteAt || 0)) { put('vote', cloud.vote); put('voteAt', cloud.voteAt); }
+            if (cloud.pollSeen && !next.pollSeen) put('pollSeen', cloud.pollSeen);
+            if (Number(cloud.equippedAt || 0) > Number(next.equippedAt || 0)) { put('equipped', cloud.equipped || {}); put('equippedAt', cloud.equippedAt); }
             ['dailyCoins', 'dailySeen', 'quizCoins', 'quizSeen', 'welcomeCoin'].forEach(function(name) {
                 if (Number(cloud[name] || 0) > Number(next[name] || 0)) put(name, Number(cloud[name]));
             });
             if (!changed) return false;
             chatSettings = next;
             try { localStorage.setItem(STORAGE_KEYS.settings + ':' + currentUid, JSON.stringify(chatSettings)); } catch (_) {}
+            window.paintStyle();
             window.refreshShelf();
             return true;
         };
@@ -4856,6 +4861,7 @@
                 avatarPreview.innerHTML = '<i class="fas fa-user" aria-hidden="true"></i>';
                 profileToggle.innerHTML = '<span class="profile-icon" aria-hidden="true"><i class="fas fa-user"></i></span>';
             }
+            window.paintStyle();
         }
         function loadAvatar(user) {
             let saved = null;
@@ -5081,12 +5087,14 @@
         }
         // רק לאימייל שבכללי Firebase מותר לכתוב, וכך האתר יודע מי המנהל
         let ownerError = '';
+        function rememberOwner(uid) { try { if (uid) localStorage.setItem('mcu_owner_uid', uid); } catch (_) {} }
+        try { window.ownerUid = localStorage.getItem('mcu_owner_uid') || undefined; } catch (_) {}
         window.reportOwner = () => { if (ownerError && activeUser) window.explainOwner(ownerError, activeUser.email); };
         function checkOwner(number) {
             ownerError = '';
             const me = activeUser.uid;
             setDoc(doc(db, 'shared', 'owner'), { checked: Date.now(), uid: me })
-                .then(() => { if (number === loadNumber) { window.ownerUid = me; window.setOwner(true); ownerKnown = true; applyClosure(); applyLaunch(); window.giveOwnerTitle(); window.publishStyle(window.myStyle()); } })
+                .then(() => { if (number === loadNumber) { window.ownerUid = me; rememberOwner(me); window.setOwner(true); ownerKnown = true; applyClosure(); applyLaunch(); window.giveOwnerTitle(); window.paintStyle(); window.publishStyle(window.myStyle()); } })
                 .catch((error) => {
                     if (number !== loadNumber) return;
                     ownerError = error.code || 'error';
@@ -5094,7 +5102,12 @@
                     applyClosure();
                     applyLaunch();
                     window.publishStyle(window.myStyle());
-                    getDoc(doc(db, 'shared', 'owner')).then((snapshot) => { window.ownerUid = (snapshot.exists() && snapshot.data().uid) || null; }).catch(() => {});
+                    getDoc(doc(db, 'shared', 'owner')).then((snapshot) => {
+                        window.ownerUid = (snapshot.exists() && snapshot.data().uid) || null;
+                        rememberOwner(window.ownerUid);
+                        window.paintStyle();
+                        window.refreshPeople?.();
+                    }).catch(() => {});
                 });
         }
         // פרופיל: שם, אימייל וכניסה אחרונה (בלי סיסמאות). רק המנהל רואה את כולם
@@ -5376,7 +5389,7 @@
             });
         }
         // עד שכללי Firebase מעודכנים, השמירה הזו נדחית והעיצוב נראה רק אצלי
-        const myVote = () => (chatSettings.vote ? { vote: chatSettings.vote } : {});
+        const myVote = () => ({ ...(chatSettings.vote ? { vote: chatSettings.vote } : {}), ...(chatSettings.secrets ? { secrets: chatSettings.secrets.slice(-10) } : {}) });
         window.refreshPeople = () => renderPeople();
         window.publishStyle = (style) => { if (activeUser && !readSupport() && cloudReady && ownerKnown && gifts !== null && currentUid === activeUser.uid) setDoc(doc(db, 'directory', activeUser.uid), { style: { ...style, items: window.myItems(), ...myVote() } }, { mergeFields: ['style'] })
             // אם כללי Firebase לא מקבלים את רשימת הפריטים, לפחות העיצוב עצמו נשמר
@@ -9168,18 +9181,18 @@
         var shared = { all: {}, mine: {} };
         var LIVE = {
             event: function (d) { return !!d && d.until > Date.now(); },
-            poll: function (d) { return !!d && !!d.id; },
+            poll: function (d) { return !!d && !!d.id && Array.isArray(d.options) && (!d.until || d.until > Date.now()); },
             board: function (d) { return !!d && !!(d.title || d.text || d.image); },
             secret: function (d) { return !!d && !!d.id; }
         };
         // מה שנשלח אליי באופן אישי קודם; אם אין, מה שלכולם
         function settle(name) {
             var next = LIVE[name](shared.mine[name]) ? shared.mine[name] : shared.all[name] || null;
-            if (name === 'poll' && (!next || !state.poll || next.id !== state.poll.id)) { results = null; resultsFor = null; }
-            state[name] = next;
+            // סקר שנמחק או שנגמר לו הזמן לא מוצג
+            state[name] = name === 'poll' && next && !LIVE.poll(next) ? null : next;
         }
         function docName(name, user) { return user ? name + '_' + user.uid : name; }
-        var stops = [], uid = null, results = null, resultsFor = null;
+        var stops = [], uid = null;
 
         function el(tag, css, text) { var n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; }
         function btn(text, color, action, css) {
@@ -9229,31 +9242,39 @@
             if (typed) filter(typed.trim().toLowerCase());
             return box;
         };
-        window.targetPicker = function (parent, onPick) {
-            var chosen = null, users = [], query = '';
+        window.targetPicker = function (parent, onPick, options) {
+            var multi = !!(options && options.multi);
+            var chosen = null, many = ((options && options.selected) || []).slice(), users = [], query = '';
             var box = el('div', 'margin:0 0 12px;padding:10px;border-radius:14px;background:#0b0f19;border:1px solid #2b3352;text-align:right'); box.className = 'target-picker';
             var title = el('div', 'font-weight:900;margin-bottom:8px;overflow-wrap:anywhere;color:#fbbf24');
             var every = btn('👥 לכולם', '#334155', function () { choose(null); }, 'width:100%;margin-bottom:8px'); every.className = 'target-all';
             var rows = el('div', 'max-height:170px;overflow-y:auto');
             function draw() {
-                title.textContent = 'למי? ' + (chosen ? '👤 ' + userName(chosen) : '👥 לכולם');
-                every.style.background = chosen ? '#334155' : '#15803d';
+                var picked = multi ? many : chosen ? [chosen] : [];
+                title.textContent = 'למי? ' + (picked.length ? '👤 ' + picked.map(userName).join(', ') + (picked.length > 1 ? ' (' + picked.length + ')' : '') : '👥 לכולם') + (multi ? ' · אפשר לבחור כמה' : '');
+                every.style.background = picked.length ? '#334155' : '#15803d';
                 rows.replaceChildren();
                 var hits = users.filter(function (u) { return !query || (userName(u) + ' ' + (u.email || '')).toLowerCase().indexOf(query) !== -1; });
                 if (!hits.length) rows.appendChild(el('div', 'color:#94a3b8;font-weight:700;padding:6px', users.length ? 'לא נמצא משתמש' : 'טוען...'));
                 hits.forEach(function (u) {
-                    var on = chosen && chosen.uid === u.uid;
+                    var on = multi ? many.some(function (x) { return x.uid === u.uid; }) : !!chosen && chosen.uid === u.uid;
                     var row = btn((on ? '✓ ' : '👤 ') + userName(u), on ? '#15803d' : '#1e293b', function () { choose(u); }, 'display:block;width:100%;text-align:right;margin-bottom:5px;padding:9px 12px;overflow-wrap:anywhere');
                     row.className = 'target-user';
+                    if (u.email && u.name) row.appendChild(el('div', 'font-size:12px;font-weight:700;color:#cbd5e1;direction:ltr;text-align:right', u.email));
                     rows.appendChild(row);
                 });
             }
-            function choose(u) { chosen = u; draw(); if (onPick) onPick(chosen); }
+            function choose(u) {
+                if (!multi) chosen = u;
+                else if (!u) many = [];
+                else many = many.some(function (x) { return x.uid === u.uid; }) ? many.filter(function (x) { return x.uid !== u.uid; }) : many.concat(u);
+                draw(); if (onPick) onPick(multi ? many : chosen);
+            }
             box.append(title, every, searchBox(function (q) { query = q; draw(); }), rows);
             parent.appendChild(box);
             draw();
             window.loadUsers().then(function (list) { users = list; draw(); }).catch(function (error) { rows.textContent = 'לא הצלחנו לטעון (' + (error.code || 'שגיאה') + ')'; });
-            return { value: function () { return chosen; }, box: box };
+            return { value: function () { return multi ? many.slice() : chosen; }, box: box };
         };
 
         // ---------- רצף ימים ----------
@@ -9367,7 +9388,7 @@
             if (!node) return;
             var live = state.event && state.event.until > Date.now();
             var vote = chatSettings.vote || {};
-            var key = JSON.stringify([!!currentUid, (chatSettings.streak || {}).count, live && state.event.until, state.board && state.board.at, state.poll, vote, results, state.secret, chatSettings.secrets]);
+            var key = JSON.stringify([!!currentUid, (chatSettings.streak || {}).count, live && state.event.until, state.board && state.board.at, state.poll, vote, state.secret, chatSettings.secrets]);
             if (key === painted && node.children.length) return;
             painted = key;
             node.replaceChildren();
@@ -9393,45 +9414,18 @@
             }
             var p = state.poll;
             if (p && p.id && Array.isArray(p.options)) {
-                var poll = panel('pollBox', '#a855f7');
-                poll.appendChild(el('div', 'font-size:13px;font-weight:900;color:#c084fc', '🗳️ סקר'));
-                poll.appendChild(el('div', 'font-size:18px;font-weight:900;margin:4px 0 8px', p.question));
-                var voted = vote.id === p.id;
-                if (voted && resultsFor !== p.id) loadResults(p);
-                var total = results ? results.reduce(function (a, n) { return a + n; }, 0) : 0;
-                p.options.forEach(function (option, i) {
-                    var share = voted && total ? Math.round(results[i] * 100 / total) : 0;
-                    var row = btn((voted && vote.choice === i ? '✓ ' : '') + option + (voted && total ? ' · ' + share + '%' : ''), voted ? 'linear-gradient(270deg,#7e22ce ' + share + '%,#1e293b ' + share + '%)' : '#334155', function () {
-                        if (voted) return;
-                        save({ vote: { id: p.id, choice: i } });
-                        window.publishStyle(window.myStyle());
-                        resultsFor = null; results = null;
-                        paint();
-                    }, 'display:block;width:100%;margin-top:6px');
-                    row.className = 'poll-option';
-                    poll.appendChild(row);
-                });
+                var poll = btn('🗳️ ' + p.question + (myChoice(p) === -1 ? ' · לחצו להצביע' : ' · לתוצאות ולשינוי'), 'linear-gradient(90deg,#6b21a8,#4c1d95)', openPopup, 'width:100%;padding:14px;overflow-wrap:anywhere');
+                poll.id = 'pollBox';
                 node.appendChild(poll);
             }
             var s = state.secret;
             if (s && s.id) {
                 var found = (chatSettings.secrets || []).indexOf(s.id) !== -1;
                 var hunt = panel('huntBox', '#22c55e');
-                hunt.append(el('div', 'font-weight:900;font-size:17px', found ? '✅ מצאתם את הסמל הסודי!' : '🔍 אתגר סודי: סמל 🕷️ מתחבא באתר'));
+                hunt.append(el('div', 'font-weight:900;font-size:17px', found ? '✅ מצאתם את הסמל הסודי!' : '🔍 אתגר סודי: מצאו את ה-🕷️ שמתחבא באתר ולחצו עליו'));
                 if (!found) hunt.appendChild(el('div', 'font-weight:700;font-size:14px;color:#bbf7d0;margin-top:2px', (s.hint ? 'רמז: ' + s.hint + ' · ' : '') + 'פרס: ' + s.coins + (s.coins === 1 ? ' מטבע' : ' מטבעות')));
                 node.appendChild(hunt);
             }
-        }
-        function loadResults(p) {
-            resultsFor = p.id;
-            window.readDirectory().then(function (people) {
-                var counts = p.options.map(function () { return 0; });
-                people.forEach(function (person) { var v = person.style && person.style.vote; if (v && v.id === p.id && counts[v.choice] !== undefined) counts[v.choice]++; });
-                // הקול שלי נספר גם אם עוד לא הגיע לענן
-                var mine = chatSettings.vote;
-                if (mine && mine.id === p.id && !people.some(function (x) { return x.uid === currentUid && x.style && x.style.vote && x.style.vote.id === p.id; })) counts[mine.choice]++;
-                results = counts; paint();
-            }).catch(function (error) { resultsFor = null; console.warn('poll', error.code); });
         }
         // הסמל המוחבא: המקום נקבע לפי מספר האתגר
         function placeSecret() {
@@ -9440,14 +9434,16 @@
             if (found) { old?.remove(); return; }
             if (old && old.dataset.id === String(s.id)) return;
             old?.remove();
-            var spots = [document.querySelector('footer'), document.getElementById('categoryTabs'), document.getElementById('moviesGrid')].filter(Boolean);
-            var target = spots[s.id % spots.length];
+            var places = { footer: document.querySelector('footer'), tabs: document.getElementById('categoryTabs'), grid: document.getElementById('moviesGrid') };
+            var target = places[s.place] || places.footer || places.tabs || places.grid;
+            if (!target) return;
             var spot = el('button', 'display:block;background:none;border:0;cursor:pointer;font-size:19px;opacity:.6;padding:4px;margin:4px ' + (s.id % 2 ? 'auto 4px 14px' : '14px 4px auto'), '🕷️');
             spot.type = 'button'; spot.id = 'secretSpot'; spot.dataset.id = s.id; spot.setAttribute('aria-label', 'הסמל הסודי');
             spot.onclick = function () {
                 if ((chatSettings.secrets || []).indexOf(s.id) !== -1) return;
                 save({ secrets: (chatSettings.secrets || []).concat(s.id) });
                 addCoins(s.coins);
+                window.publishStyle(window.myStyle());
                 spot.remove(); paint();
                 var v = sheet('secretWin', '🎉 מצאתם!', '#22c55e');
                 v.card.append(el('div', 'font-size:80px', '🕷️'), el('div', 'font-size:20px;font-weight:900', 'קיבלתם ' + s.coins + (s.coins === 1 ? ' מטבע' : ' מטבעות')));
@@ -9468,7 +9464,7 @@
         // ---------- חיבור לענן ----------
         window.extrasStart = function (user) {
             stops.forEach(function (stop) { stop(); });
-            stops = []; uid = user; painted = ''; results = null; resultsFor = null;
+            stops = []; uid = user; painted = ''; others = null; othersFor = null; closePopup();
             state = { event: null, poll: null, board: null, secret: null };
             shared = { all: {}, mine: {} };
             document.getElementById('secretSpot')?.remove();
@@ -9476,7 +9472,7 @@
             if (!user) { paint(); return; }
             ['event', 'poll', 'board', 'secret'].forEach(function (name) {
                 [['all', name], ['mine', name + '_' + user]].forEach(function (x) {
-                    stops.push(window.sharedWatch(x[1], function (data) { shared[x[0]][name] = data; settle(name); paint(); placeSecret(); }));
+                    stops.push(window.sharedWatch(x[1], function (data) { shared[x[0]][name] = data; settle(name); paint(); placeSecret(); if (name === 'poll') drawPopup(); }));
                 });
             });
             stops.push(window.sharedWatch('honors', function (data) { window.setHonors(data); }));
@@ -9492,7 +9488,7 @@
                 if (!first && !document.hidden && Math.abs(Date.now() - at) < 120000) rain(data.kind);
             }));
         };
-        setInterval(function () { if (!uid) return; ['event', 'poll', 'board', 'secret'].forEach(settle); updateStreak(); paint(); placeSecret(); }, 1000);
+        setInterval(function () { if (!uid) return; ['event', 'poll', 'board', 'secret'].forEach(settle); updateStreak(); paint(); placeSecret(); settle('poll'); tickPoll(); }, 1000);
 
         // ---------- מטבעות כפולים ----------
         function double() { return state.event && state.event.until > Date.now(); }
@@ -9550,31 +9546,187 @@
             }
             load(picker.value());
         }
-        function pollTool() {
-            targeted('🗳️ סקרים', 'poll', function (panel, p) {
-            if (p && p.id) {
-                label(panel, 'הסקר הפעיל: ' + p.question);
-                var box = panel.make('div', 'margin-top:6px', 'טוען תוצאות...');
-                panel.body.appendChild(box);
-                window.readDirectory().then(function (people) {
-                    box.textContent = '';
-                    p.options.forEach(function (option, i) {
-                        var n = people.filter(function (x) { var v = x.style && x.style.vote; return v && v.id === p.id && v.choice === i; }).length;
-                        box.appendChild(panel.make('div', 'display:flex;justify-content:space-between;gap:8px;padding:8px 10px;background:#0b0f19;border-radius:8px;margin-bottom:4px;font-weight:800', option + ' — ' + n + ' קולות'));
-                    });
-                }).catch(function () { box.textContent = 'לא הצלחנו לטעון תוצאות'; });
-                var stop = act(panel, 'סגירת הסקר', '#7f1d1d', function () { return window.sharedSave(panel.doc, { id: 0 }); }, 'הסקר נסגר');
-                stop.id = 'pollClose';
-                label(panel, 'או סקר חדש במקומו:');
-            }
-            var q = input(panel, 'השאלה'); q.id = 'pollQuestion'; q.maxLength = 120;
-            var opts = [1, 2, 3, 4].map(function (i) { var n = input(panel, 'תשובה ' + i + (i > 2 ? ' (לא חובה)' : '')); n.className = 'poll-input'; n.maxLength = 50; return n; });
-            act(panel, 'פרסום הסקר', '#7e22ce', function () {
-                var options = opts.map(function (n) { return n.value.trim(); }).filter(Boolean);
-                if (!q.value.trim() || options.length < 2) return need('כתבו שאלה ולפחות 2 תשובות');
-                return window.sharedSave(panel.doc, { id: Date.now(), question: q.value.trim(), options: options });
-            }, 'הסקר פורסם ' + panel.who).id = 'pollSend';
+        // ---------- סקרים ----------
+        var UNITS = [['60000', 'דקות'], ['3600000', 'שעות'], ['86400000', 'ימים']];
+        function timeLeft(until) {
+            if (!until) return 'בלי הגבלת זמן';
+            var s = Math.max(0, Math.ceil((until - Date.now()) / 1000)), d = Math.floor(s / 86400);
+            if (!s) return 'הסקר הסתיים';
+            return 'נשארו ' + (d ? d + ' ימים ו-' : '') + [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+        }
+        function myChoice(p) { var v = chatSettings.vote; return v && v.id === p.id ? v.choice : -1; }
+        // ספירה: הקולות של כולם מהרשימה הציבורית, והקול שלי לפי מה שבחרתי עכשיו
+        function countVotes(p, people) {
+            var counts = p.options.map(function () { return 0; });
+            people.forEach(function (x) { var v = x.style && x.style.vote; if (x.uid !== currentUid && v && v.id === p.id && counts[v.choice] !== undefined) counts[v.choice]++; });
+            if (counts[myChoice(p)] !== undefined) counts[myChoice(p)]++;
+            return counts;
+        }
+        var others = null, othersFor = null, othersAt = 0;
+        function loadVotes(p) {
+            if (othersFor === p.id && Date.now() - othersAt < 5000) return;
+            if (othersFor !== p.id) others = null;
+            othersFor = p.id; othersAt = Date.now();
+            window.readDirectory().then(function (people) { if (othersFor === p.id) { others = people; drawPopup(); } })
+                .catch(function (error) { console.warn('poll', error.code); });
+        }
+        // משהו אחר מכסה את המסך? אז הסקר מחכה
+        function busy() {
+            return Array.prototype.some.call(document.body.children, function (n) {
+                if (n.id === 'pollPopup' || n.id === 'screenRain') return false;
+                var s = getComputedStyle(n);
+                if (s.position !== 'fixed' || s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0 || s.pointerEvents === 'none') return false;
+                var r = n.getBoundingClientRect();
+                return r.width * r.height > innerWidth * innerHeight * .5;
             });
+        }
+        function closePopup(remember) {
+            var node = document.getElementById('pollPopup');
+            if (!node) return;
+            if (remember && state.poll && chatSettings.pollSeen !== state.poll.id) save({ pollSeen: state.poll.id });
+            node.remove();
+        }
+        function openPopup() {
+            if (!state.poll || document.getElementById('pollPopup')) return;
+            var back = el('div', 'position:fixed;inset:0;z-index:1000000;background:rgba(0,0,0,.88);display:flex;padding:14px;overflow-y:auto');
+            back.id = 'pollPopup'; back.dir = 'rtl';
+            var card = el('div', 'margin:auto;width:100%;max-width:520px;box-sizing:border-box;flex-shrink:0;padding:22px 18px;border-radius:26px;text-align:center;color:#fff;background:linear-gradient(170deg,#2e1065,#12121f 45%);border:2px solid #a855f7;box-shadow:0 0 50px #7e22ce88;overflow-wrap:anywhere');
+            card.className = 'poll-card';
+            back.appendChild(card); document.body.appendChild(back);
+            loadVotes(state.poll);
+            drawPopup();
+        }
+        function vote(i) {
+            var p = state.poll;
+            if (!p || (p.until && p.until <= Date.now()) || myChoice(p) === i) return;
+            save({ vote: { id: p.id, choice: i }, voteAt: Date.now(), pollSeen: p.id });
+            window.publishStyle(window.myStyle());
+            drawPopup(); painted = ''; paint();
+        }
+        var drawn = '';
+        function drawPopup() {
+            var back = document.getElementById('pollPopup'), p = state.poll;
+            if (!back) return;
+            if (!p) { back.remove(); return; }
+            var card = back.firstChild, mine = myChoice(p);
+            var counts = mine !== -1 && others ? countVotes(p, others) : null;
+            var key = JSON.stringify([p, mine, counts]);
+            if (card.childNodes.length && key === drawn) { card.querySelector('.poll-time').textContent = '⏳ ' + timeLeft(p.until); return; }
+            drawn = key;
+            card.replaceChildren();
+            var close = btn('✕', '#ffffff1f', function () { closePopup(true); }, 'float:left;width:40px;height:40px;padding:0;border-radius:50%');
+            close.id = 'pollX';
+            card.append(close, el('div', 'font-size:52px;line-height:1.2;margin-right:40px', '🗳️'), el('div', 'font-size:14px;font-weight:900;color:#c084fc;letter-spacing:2px', 'סקר'),
+                el('h2', 'font-size:clamp(24px,7vw,34px);font-weight:900;line-height:1.25;margin:8px 0', p.question));
+            var time = el('div', 'font-weight:800;color:#fbbf24;margin-bottom:14px', '⏳ ' + timeLeft(p.until)); time.className = 'poll-time';
+            card.appendChild(time);
+            var total = counts ? counts.reduce(function (a, n) { return a + n; }, 0) : 0;
+            p.options.forEach(function (option, i) {
+                var share = counts && total ? Math.round(counts[i] * 100 / total) : 0;
+                var row = btn('', mine === -1 ? '#3b3760' : 'linear-gradient(270deg,' + (mine === i ? '#9333ea' : '#4c4a70') + ' ' + share + '%,#1e1b33 ' + share + '%)', function () { vote(i); },
+                    'display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:10px;padding:18px 16px;font-size:20px;text-align:right;border:2px solid ' + (mine === i ? '#e9d5ff' : 'transparent'));
+                row.className = 'poll-option';
+                row.append(el('span', 'min-width:0', (mine === i ? '✓ ' : '') + option), el('span', 'flex-shrink:0', counts ? share + '%' : ''));
+                card.appendChild(row);
+            });
+            card.appendChild(el('div', 'margin-top:12px;font-weight:700;font-size:14px;color:#c4b5fd', mine === -1 ? 'לחצו על תשובה כדי להצביע' : (total ? total + (total === 1 ? ' הצביע' : ' הצביעו') + ' · ' : '') + 'אפשר לשנות בלחיצה על תשובה אחרת'));
+            var done = btn(mine === -1 ? 'אחר כך' : 'סגירה', '#334155', function () { closePopup(true); }, 'width:100%;margin-top:14px');
+            done.id = 'pollDone';
+            card.appendChild(done);
+        }
+        function tickPoll() {
+            var p = state.poll;
+            if (document.getElementById('pollPopup')) { if (!p) closePopup(); else { loadVotes(p); drawPopup(); } return; }
+            if (p && ready() && chatSettings.pollSeen !== p.id && !busy()) openPopup();
+        }
+
+        // כל הסקרים או האתגרים הפעילים, לפי מספר, עם מי שקיבל אותם
+        function readGroups(name) {
+            return Promise.all([window.loadUsers(), window.readDirectory(), window.sharedRead(name)]).then(function (all) {
+                var users = all[0];
+                return Promise.all(users.map(function (u) { return window.sharedRead(name + '_' + u.uid); })).then(function (own) {
+                    var groups = {};
+                    function add(data, user) {
+                        if (!data || !data.id) return;
+                        var g = groups[data.id] || (groups[data.id] = { data: data, users: [], all: false });
+                        if (user) g.users.push(user); else g.all = true;
+                    }
+                    add(all[2], null);
+                    users.forEach(function (u, i) { add(own[i], u); });
+                    return { users: users, people: all[1], groups: Object.keys(groups).map(function (id) { return groups[id]; }) };
+                });
+            });
+        }
+        function saveTargets(name, targets, data) { return Promise.all(targets.map(function (u) { return window.sharedSave(docName(name, u), data); })); }
+        function targetsOf(g) { return g.users.concat(g.all ? [null] : []); }
+
+        function pollTool() {
+            var panel = adminWindow('🗳️ סקרים'), body = panel.body;
+            var form = el('div'), live = el('div', 'margin-bottom:16px;border-bottom:1px solid #334155;padding-bottom:10px');
+            body.append(live, form);
+            var editing = null;
+            function show(g) {
+                editing = g || null;
+                form.replaceChildren();
+                var view = { body: form, make: panel.make }, p = g ? g.data : null;
+                form.appendChild(el('div', 'font-weight:900;font-size:17px;margin-bottom:8px;color:#c084fc', g ? '✏️ עריכת סקר' : '➕ סקר חדש'));
+                var picker = window.targetPicker(form, null, { multi: true, selected: g && !g.all ? g.users : [] });
+                var q = input(view, 'השאלה', p && p.question); q.id = 'pollQuestion'; q.maxLength = 120;
+                var opts = [0, 1, 2, 3].map(function (i) { var n = input(view, 'תשובה ' + (i + 1) + (i > 1 ? ' (לא חובה)' : ''), p && p.options[i]); n.className = 'poll-input'; n.maxLength = 50; return n; });
+                label(view, 'כמה זמן הסקר פתוח? (ריק = בלי הגבלה)');
+                var row = el('div', 'display:flex;gap:8px');
+                var field = 'box-sizing:border-box;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px;';
+                var amount = panel.make('input', field + 'width:45%'); amount.type = 'number'; amount.min = 1; amount.id = 'pollAmount'; amount.placeholder = g && p.until ? 'בלי שינוי' : 'כמה?';
+                var unit = panel.make('select', field + 'width:55%'); unit.id = 'pollUnit';
+                UNITS.forEach(function (x) { var o = panel.make('option', '', x[1]); o.value = x[0]; unit.appendChild(o); });
+                unit.value = '3600000';
+                row.append(amount, unit); form.appendChild(row);
+                if (g) label(view, p.until ? 'עכשיו: ' + timeLeft(p.until) + '. שינוי מספר התשובות מאפס את ההצבעות.' : 'שינוי מספר התשובות מאפס את ההצבעות.');
+                var send = panel.button(g ? '💾 שמירת השינויים' : '🗳️ פרסום הסקר', '#7e22ce', function () {
+                    var options = opts.map(function (n) { return n.value.trim(); }).filter(Boolean), n = Number(amount.value);
+                    if (!q.value.trim() || options.length < 2) return need('כתבו שאלה ולפחות 2 תשובות');
+                    if (amount.value && !(n > 0 && n <= 1000)) return need('כתבו זמן בין 1 ל-1000');
+                    var who = picker.value(), targets = who.length ? who : [null];
+                    var data = {
+                        id: g && options.length === p.options.length ? p.id : Date.now(), question: q.value.trim(), options: options,
+                        until: amount.value ? Date.now() + Math.round(n * Number(unit.value)) : g && p.until > Date.now() ? p.until : 0
+                    };
+                    var removed = g ? targetsOf(g).filter(function (old) { return !targets.some(function (t) { return (t && t.uid) === (old && old.uid); }); }) : [];
+                    send.disabled = true;
+                    saveTargets('poll', targets, data).then(function () { return saveTargets('poll', removed, { id: 0 }); })
+                        .then(function () { panel.modal.remove(); toast(g ? 'הסקר עודכן' : 'הסקר פורסם'); })
+                        .catch(function (error) { send.disabled = false; failed(error); });
+                });
+                send.id = 'pollSend';
+                form.appendChild(send);
+                if (g) { var back = panel.button('ביטול העריכה', '#334155', function () { show(null); }); back.id = 'pollCancelEdit'; form.appendChild(back); }
+            }
+            function showLive() {
+                live.replaceChildren(el('div', 'color:#94a3b8;font-weight:700', 'טוען סקרים...'));
+                readGroups('poll').then(function (all) {
+                    live.replaceChildren(el('div', 'font-weight:900;color:#fbbf24;margin-bottom:8px', 'הסקרים שלי'));
+                    if (!all.groups.length) live.appendChild(el('div', 'color:#94a3b8;font-weight:700', 'אין כרגע סקר'));
+                    all.groups.forEach(function (g) {
+                        var p = g.data, box = el('div', 'background:#0b0f19;border:1px solid #4c1d95;border-radius:12px;padding:10px;margin-bottom:8px;text-align:right;font-weight:700;overflow-wrap:anywhere');
+                        box.className = 'poll-live';
+                        var counts = p.options.map(function () { return 0; });
+                        all.people.forEach(function (x) { var v = x.style && x.style.vote; if (v && v.id === p.id && counts[v.choice] !== undefined) counts[v.choice]++; });
+                        box.append(el('div', 'font-weight:900;font-size:16px', p.question), el('div', 'color:#94a3b8;font-size:13px', 'ל: ' + (g.all ? 'כולם' : g.users.map(userName).join(', ')) + ' · ' + timeLeft(p.until)));
+                        p.options.forEach(function (option, i) { box.appendChild(el('div', 'background:#1e1b33;border-radius:8px;padding:6px 10px;margin-top:4px', option + ' — ' + counts[i] + ' קולות')); });
+                        var edit = panel.button('✏️ עריכה', '#1d4ed8', function () { show(g); form.scrollIntoView(); }); edit.className = 'poll-edit';
+                        var del = panel.button('🗑️ מחיקת הסקר', '#7f1d1d', function () {
+                            if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'למחוק? לחצו שוב'; del.style.background = '#e62429'; return; }
+                            del.disabled = true;
+                            saveTargets('poll', targetsOf(g), { id: 0 }).then(function () { toast('הסקר נמחק'); if (editing && editing.data.id === p.id) show(null); showLive(); })
+                                .catch(function (error) { del.disabled = false; failed(error); });
+                        });
+                        del.className = 'poll-delete';
+                        box.append(edit, del);
+                        live.appendChild(box);
+                    });
+                }).catch(function (error) { live.textContent = 'לא הצלחנו לטעון סקרים (' + (error.code || 'שגיאה') + ')'; });
+            }
+            show(null); showLive();
         }
         function eventTool() {
             targeted('🎉 אירוע מטבעות כפולים', 'event', function (panel, current) {
@@ -9693,18 +9845,82 @@
             if (b.title || b.text || b.image) act(panel, 'הורדה מהאתר', '#334155', function () { return window.sharedSave(panel.doc, { title: '', text: '', image: '', at: Date.now() }); }, 'הלוח הוסר').id = 'boardRemove';
             });
         }
+        // ---------- אתגר סודי ----------
+        var PLACES = { tabs: 'ליד כפתורי הרשימות', grid: 'אחרי הסרט האחרון', footer: 'בתחתית הדף' };
+        function coinWords(n) { return n === 1 ? 'מטבע אחד' : n + ' מטבעות'; }
         function secretTool() {
-            targeted('🔍 אתגר סודי', 'secret', function (panel, s) {
-            label(panel, 'סמל 🕷️ יתחבא באתר. מי שמוצא אותו מקבל מטבעות, פעם אחת.');
-            var hint = input(panel, 'רמז (לא חובה)'); hint.id = 'secretHint'; hint.maxLength = 80;
-            var coins = input(panel, 'כמה מטבעות? (1 עד 10)', '3', 'number'); coins.id = 'secretCoins';
-            act(panel, 'להחביא', '#15803d', function () {
+            var panel = adminWindow('🔍 אתגר סודי'), body = panel.body;
+            var how = el('div', 'background:#0f2a1c;border:1px solid #22c55e;border-radius:14px;padding:12px;margin-bottom:12px;text-align:right;font-weight:700;font-size:14px;line-height:1.6');
+            how.appendChild(el('div', 'font-weight:900;color:#4ade80;margin-bottom:4px', 'איך זה עובד?'));
+            ['1. בוחרים למי, איפה להחביא וכמה מטבעות.', '2. אצל מי שבחרתם מופיעים כרטיס "אתגר סודי" ו-🕷️ קטן שמתחבא באתר.', '3. מי שמוצא את ה-🕷️ ולוחץ עליו מקבל את המטבעות, פעם אחת.'].forEach(function (line) { how.appendChild(el('div', '', line)); });
+            var form = el('div'), check = el('div'), live = el('div', 'margin-top:16px;border-top:1px solid #334155;padding-top:10px');
+            body.append(how, form, check, live);
+            var picker = window.targetPicker(form, null, { multi: true });
+            var view = { body: form, make: panel.make };
+            label(view, 'איפה להחביא?');
+            var place = panel.make('select', 'width:100%;box-sizing:border-box;margin-top:8px;padding:11px;border-radius:10px;border:1px solid #475569;background:#0b0f19;color:#fff;font-size:16px');
+            place.id = 'secretPlace';
+            Object.keys(PLACES).forEach(function (key) { var o = panel.make('option', '', PLACES[key]); o.value = key; place.appendChild(o); });
+            form.appendChild(place);
+            label(view, 'כמה מטבעות מקבל מי שמוצא? (1 עד 10)');
+            var coins = input(view, '', '3', 'number'); coins.id = 'secretCoins';
+            label(view, 'רמז (לא חובה)');
+            var hint = input(view, 'למשל: תסתכלו למטה'); hint.id = 'secretHint'; hint.maxLength = 80;
+            var next = panel.button('המשך', '#15803d', function () {
                 var n = Math.floor(Number(coins.value));
-                if (!(n >= 1 && n <= 10)) return need('כתבו מספר בין 1 ל-10');
-                return window.sharedSave(panel.doc, { id: Date.now(), coins: n, hint: hint.value.trim() });
-            }, 'הסמל הוחבא ' + panel.who).id = 'secretSend';
-            if (s && s.id) act(panel, 'ביטול האתגר הפעיל', '#7f1d1d', function () { return window.sharedSave(panel.doc, { id: 0 }); }, 'האתגר בוטל');
+                if (!(n >= 1 && n <= 10)) return need('כתבו מספר מטבעות בין 1 ל-10');
+                var who = picker.value(), names = who.length ? who.map(userName).join(', ') : 'כולם';
+                form.style.display = 'none';
+                check.replaceChildren(el('div', 'font-weight:900;font-size:18px;margin-bottom:8px', 'לבדוק לפני שמחביאים'));
+                [['👥 למי', names], ['📍 איפה', PLACES[place.value]], ['🪙 פרס', coinWords(n)], ['💡 רמז', hint.value.trim() || 'בלי רמז']].forEach(function (x) {
+                    var row = el('div', 'text-align:right;background:#0b0f19;border-radius:10px;padding:10px 12px;margin-bottom:6px;font-weight:800;overflow-wrap:anywhere');
+                    row.append(el('span', 'color:#94a3b8', x[0] + ': '), el('span', '', x[1]));
+                    check.appendChild(row);
+                });
+                var send = panel.button('✅ כן, להחביא', '#15803d', function () {
+                    send.disabled = true;
+                    var data = { id: Date.now(), coins: n, hint: hint.value.trim(), place: place.value };
+                    var targets = who.length ? who : [null];
+                    Promise.all(targets.map(function (u) { return window.sharedSave(docName('secret', u), data); }))
+                        .then(function () { panel.modal.remove(); toast('האתגר הוחבא ל' + names); })
+                        .catch(function (error) { send.disabled = false; failed(error); });
+                });
+                send.id = 'secretSend';
+                var back = panel.button('→ חזרה לתיקון', '#334155', function () { check.replaceChildren(); form.style.display = ''; });
+                back.id = 'secretBack';
+                check.append(send, back);
             });
+            next.id = 'secretNext';
+            form.appendChild(next);
+
+            // אתגרים פעילים: למי, ומי כבר מצא
+            function showLive() {
+                live.replaceChildren(el('div', 'color:#94a3b8;font-weight:700', 'טוען אתגרים פעילים...'));
+                readGroups('secret').then(function (all) {
+                    var users = all.users, people = all.people;
+                        live.replaceChildren(el('div', 'font-weight:900;color:#fbbf24;margin-bottom:8px', 'אתגרים פעילים'));
+                        if (!all.groups.length) live.appendChild(el('div', 'color:#94a3b8;font-weight:700', 'אין כרגע אתגר פעיל'));
+                        all.groups.forEach(function (g) {
+                            var box = el('div', 'background:#0b0f19;border:1px solid #1e293b;border-radius:12px;padding:10px;margin-bottom:8px;text-align:right;font-weight:700;overflow-wrap:anywhere');
+                            box.className = 'secret-live';
+                            var found = people.filter(function (p) { return p.style && Array.isArray(p.style.secrets) && p.style.secrets.indexOf(g.data.id) !== -1; })
+                                .map(function (p) { var u = users.find(function (x) { return x.uid === p.uid; }); return u ? userName(u) : p.name || 'ללא שם'; });
+                            box.append(el('div', 'font-weight:900', 'ל: ' + (g.all ? 'כולם' : g.users.map(userName).join(', '))),
+                                el('div', 'color:#94a3b8;font-size:14px', (PLACES[g.data.place] || 'באתר') + ' · ' + coinWords(g.data.coins)),
+                                el('div', 'color:#4ade80;font-size:14px', found.length ? '🏁 מצאו: ' + found.join(', ') : 'עוד אף אחד לא מצא'));
+                            var stop = panel.button('ביטול האתגר הזה', '#7f1d1d', function () {
+                                stop.disabled = true;
+                                var targets = g.users.slice(); if (g.all) targets.push(null);
+                                Promise.all(targets.map(function (u) { return window.sharedSave(docName('secret', u), { id: 0 }); }))
+                                    .then(function () { toast('האתגר בוטל'); showLive(); }).catch(function (error) { stop.disabled = false; failed(error); });
+                            });
+                            stop.className = 'secret-stop';
+                            box.appendChild(stop);
+                            live.appendChild(box);
+                        });
+                }).catch(function (error) { live.textContent = 'לא הצלחנו לטעון אתגרים (' + (error.code || 'שגיאה') + ')'; });
+            }
+            showLive();
         }
 
         window.addAdminTools = function (modal) {
@@ -9736,7 +9952,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '797eb7c7a816';
+        var VERSION = '455354e2c05c';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
