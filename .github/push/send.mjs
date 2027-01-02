@@ -56,7 +56,8 @@ export async function run({ db, webpush, remove, now, html }) {
     const sent = new Set((state && state.sent) || []);
     const had = (state && state.had) || {};
     const queue = [];
-    const once = (key, add) => { if (sent.has(key)) return; sent.add(key); if (!first) add(); };
+    let current = null;   // המפתח של ההתראה, כדי לדלג על מכשיר שכבר קיבל אותה מהאתר עצמו
+    const once = (key, add) => { if (sent.has(key)) return; sent.add(key); if (!first) { current = key; add(); current = null; } };
 
     const users = (await db.collection('users').where('push.on', '==', true).get()).docs.map((d) => ({ uid: d.id, push: d.data().push || {} }));
     const banned = new Map((await db.collection('bans').get()).docs.map((d) => [d.id, d.data()]));
@@ -67,7 +68,7 @@ export async function run({ db, webpush, remove, now, html }) {
         if (!(uid in names)) { const d = (await db.collection('directory').doc(uid).get()).data(); names[uid] = (d && d.name) || ''; }
         return names[uid];
     };
-    const push = (uid, type, he, en, tag) => { if (byId.has(uid)) queue.push({ uid, type, he, en, tag }); };
+    const push = (uid, type, he, en, tag, k) => { if (byId.has(uid)) queue.push({ uid, type, he, en, tag, k: k || current }); };
     const all = (type, he, en, tag) => active.forEach((u) => push(u.uid, type, he, en, tag));
 
     const shared = {};
@@ -107,8 +108,9 @@ export async function run({ db, webpush, remove, now, html }) {
         const s = (await db.collection('support').doc(u.uid).get()).data() || {};
         const given = (s.coins && s.coins.given) || 0, gifts = s.gifts || [], before = had[u.uid];
         if (before) {
-            if (given > before.given) push(u.uid, 'gift', ['🪙 קיבלת מטבעות', '+' + (given - before.given) + ' מטבעות מהמנהל'], ['🪙 You got coins', '+' + (given - before.given) + ' coins from the admin'], 'coins');
-            if (gifts.some((g) => !before.gifts.includes(g))) push(u.uid, 'gift', ['🎁 קיבלת מתנה', 'היכנס לראות מה'], ['🎁 You got a gift', 'Open the site to see it'], 'gift');
+            if (given > before.given) push(u.uid, 'gift', ['🪙 קיבלת מטבעות', '+' + (given - before.given) + ' מטבעות מהמנהל'], ['🪙 You got coins', '+' + (given - before.given) + ' coins from the admin'], 'coins', 'coins:' + given);
+            const fresh = gifts.filter((g) => !before.gifts.includes(g));
+            if (fresh.length) push(u.uid, 'gift', ['🎁 קיבלת מתנה', 'היכנס לראות מה'], ['🎁 You got a gift', 'Open the site to see it'], 'gift', 'gift:' + fresh[fresh.length - 1]);
         }
         had[u.uid] = { given, gifts };
         if (s.note && s.note.text) once('note:' + u.uid + ':' + s.note.at, () => push(u.uid, 'msg', ['✉️ הודעה אישית', String(s.note.text).slice(0, 140)], ['✉️ Personal message', String(s.note.text).slice(0, 140)], 'note'));
@@ -144,6 +146,7 @@ export async function run({ db, webpush, remove, now, html }) {
         const text = u.push.lang === 'en' ? q.en : q.he;
         for (const [key, sub] of Object.entries(u.push.subs || {}).slice(0, 5)) {
             if (!sub || !goodSub(sub)) continue;
+            if (q.k && ((u.push.seen || {})[key] || []).includes(q.k)) continue;
             try { await webpush.sendNotification(sub, JSON.stringify({ title: text[0], body: text[1], tag: q.tag }), { TTL: 86400 }); ok++; }
             catch (e) {
                 if (e.statusCode === 404 || e.statusCode === 410) { gone++; delete u.push.subs[key]; await db.collection('users').doc(q.uid).update({ ['push.subs.' + key]: remove }); }
