@@ -22,7 +22,7 @@
     if (window.siteLang === 'en') {
         document.documentElement.lang = 'en';
         document.documentElement.dir = 'ltr';
-        document.write('<script src="en.js?v=87e41f86e9"><\/script>');
+        document.write('<script src="en.js?v=8ad5aacf28"><\/script>');
     }
     window.switchLang = function () {
         try { localStorage.setItem('mcu_lang', window.siteLang === 'en' ? 'he' : 'en'); sessionStorage.setItem('mcu_loader', '1'); } catch (e) { return; }
@@ -5065,7 +5065,6 @@
             <input id="accountAvatarFile" type="file" accept="image/*">
             <button id="accountChooseAvatar" type="button" class="profile-action primary"><i class="fas fa-image"></i> בחירת תמונה מהמכשיר</button>
             <button id="accountRemoveAvatar" type="button" class="profile-action">הסרת תמונת פרופיל</button>
-            <button id="pushOpen" type="button" class="profile-action" hidden><i class="fas fa-bell"></i> התראות</button>
             <button id="accountSignOut" type="button" class="profile-action danger"><i class="fas fa-right-from-bracket"></i> התנתקות מהחשבון</button>
             <p style="color:#9ca3af;font-size:12px;margin-top:14px">התמונה נשמרת בחשבון שלך, ומנהל האתר יכול לראות אותה.</p>
         </div>
@@ -5389,7 +5388,7 @@
             if (number !== loadNumber) return;
             const json = JSON.stringify(window.collectData());
             try {
-                await withTimeout(setDoc(userDoc(uid), { data: json, updated: Date.now() }, { merge: true }));
+                await withTimeout(setDoc(userDoc(uid), { data: json, updated: Date.now() }));
                 if (json === JSON.stringify(window.collectData())) localStorage.removeItem(unsyncedKey(uid));
             } catch (error) { syncProblem(error); }
         }
@@ -5519,71 +5518,6 @@
         }
         window.sharedWatch = (name, callback) => onSnapshot(doc(db, 'shared', name), (snapshot) => callback(snapshot.exists() ? snapshot.data() : null, !!snapshot.metadata?.fromCache), (error) => console.warn(name, error.code));
         window.sharedSave = (name, data) => setDoc(doc(db, 'shared', name), data);
-        // התראות: המנוי נשמר בחשבון של המשתמש בלבד
-        window.pushUid = () => (activeUser && !readSupport() ? activeUser.uid : null);
-        // התראות מיידיות כשהאתר פתוח או ברקע. המפתחות והתגיות זהים לאלה של השולח, כדי שלא תגיע פעמיים
-        window.pushLive = (uid, emit) => {
-            const start = Date.now() - 5000, stops = [], seen = {}, names = {};
-            const en = window.siteLang === 'en';
-            const say = (type, key, tag, he, english) => { const t = en ? english : he; emit({ type, key, tag, title: t[0], body: t[1] }); };
-            const nameOf = async (id) => {
-                if (!(id in names)) { try { const d = await getDoc(doc(db, 'directory', id)); names[id] = (d.exists() && d.data().name) || ''; } catch (e) { names[id] = ''; } }
-                return names[id];
-            };
-            const listen = (ref, next) => stops.push(onSnapshot(ref, next, (e) => console.warn('live', e.code)));
-            const cached = (snap) => !!(snap.metadata && snap.metadata.fromCache);
-            ['announcement', 'announcement_' + uid, 'secret', 'secret_' + uid, 'poll', 'poll_' + uid, 'season', 'season_' + uid].forEach((id) => {
-                const kind = id.split('_')[0];
-                listen(doc(db, 'shared', id), (snap) => {
-                    if (cached(snap)) return;
-                    const d = (snap.exists() && snap.data()) || {};
-                    const mark = kind === 'announcement' ? (d.text ? d.created : 0) : d.id;
-                    const first = !(id in seen), before = seen[id];
-                    seen[id] = mark;
-                    if (!mark || mark === before || (first && !(d.created > start))) return;
-                    if (d.until && d.until < Date.now()) return;
-                    const key = id + ':' + mark;
-                    if (kind === 'announcement') { const text = String(d.text).slice(0, 140); say('msg', key, id, ['📢 הודעה חדשה', text], ['📢 New message', text]); }
-                    else if (kind === 'secret') say('challenge', key, id, ['🕵️ אתגר סודי חדש', 'היכנסו לאתר למצוא אותו'], ['🕵️ New secret challenge', 'Open the site and find it']);
-                    else if (kind === 'poll') say('challenge', key, id, ['🗳️ סקר חדש', 'בואו להצביע'], ['🗳️ New poll', 'Come and vote']);
-                    else say('holiday', key, id, ['🎊 אירוע חדש באתר', String(d.text || 'בואו לראות')], ['🎊 A new event on the site', 'Come and see']);
-                });
-            });
-            let had = null;
-            listen(doc(db, 'support', uid), (snap) => {
-                if (cached(snap)) return;
-                const d = (snap.exists() && snap.data()) || {};
-                const given = (d.coins && d.coins.given) || 0, gifts = d.gifts || [];
-                if (had) {
-                    if (given > had.given) say('gift', 'coins:' + given, 'coins', ['🪙 קיבלת מטבעות', '+' + (given - had.given) + ' מטבעות מהמנהל'], ['🪙 You got coins', '+' + (given - had.given) + ' coins from the admin']);
-                    const fresh = gifts.filter((g) => !had.gifts.includes(g));
-                    if (fresh.length) say('gift', 'gift:' + fresh[fresh.length - 1], 'gift', ['🎁 קיבלת מתנה', 'היכנס לראות מה'], ['🎁 You got a gift', 'Open the site to see it']);
-                }
-                if (d.note && d.note.text && d.note.at > start && seen.note !== d.note.at) {
-                    seen.note = d.note.at;
-                    const text = String(d.note.text).slice(0, 140);
-                    say('msg', 'note:' + uid + ':' + d.note.at, 'note', ['✉️ הודעה אישית', text], ['✉️ Personal message', text]);
-                }
-                had = { given, gifts };
-            });
-            listen(query(collection(db, 'chats'), where('members', 'array-contains', uid)), (snapshot) => snapshot.docs.forEach(async (item) => {
-                const c = item.data(), id = 'chat:' + item.id;
-                if (!c.lastFrom || c.lastFrom === uid || !(c.lastAt > start) || seen[id] === c.lastAt || window.chatOnScreen?.(item.id)) return;
-                seen[id] = c.lastAt;
-                const name = await nameOf(c.lastFrom);
-                say('chat', id + ':' + c.lastAt, 'chat-' + item.id, ['💬 הודעה חדשה בצ׳אט', name ? 'מאת ' + name : 'מחבר'], ['💬 New chat message', name ? 'From ' + name : 'From a friend']);
-            }));
-            listen(query(collection(db, 'friendships'), where('members', 'array-contains', uid)), (snapshot) => snapshot.docs.forEach(async (item) => {
-                const f = item.data(), id = 'friend:' + item.id;
-                if (f.status !== 'pending' || f.from === uid || !(f.updated > start) || seen[id] === f.updated) return;
-                seen[id] = f.updated;
-                const name = await nameOf(f.from);
-                say('friend', id + ':' + f.updated, 'friend-' + item.id, ['🤝 בקשת חברות', name ? name + ' רוצה להיות חבר שלך' : 'מישהו רוצה להיות חבר שלך'], ['🤝 Friend request', name ? name + ' wants to be your friend' : 'Someone wants to be your friend']);
-            }));
-            return () => stops.forEach((stop) => stop());
-        };
-        window.pushRead = async () => { const d = await getDoc(doc(db, 'users', activeUser.uid)); return d.exists() && d.data().data ? d.data().push || {} : null; };
-        window.pushSave = (data) => setDoc(doc(db, 'users', activeUser.uid), { push: data }, { merge: true });
         window.sharedRead = async (name) => { const d = await getDoc(doc(db, 'shared', name)); return d.exists() ? d.data() : null; };
         window.readDirectory = async () => (await getDocs(collection(db, 'directory'))).docs.map((d) => ({ ...d.data(), uid: d.id }));
         window.userCoins = async (uid) => (await readCoins(uid)).total;
@@ -6719,7 +6653,6 @@
             closeChat();
             document.getElementById('chatBadge').style.display = 'none';
             if (!user) return;
-            window.chatOnScreen = (chatId) => !document.hidden && !!openPeer && !!document.getElementById('chatModal') && chatId === chatIdWith(openPeer);   // שיחה פתוחה: בלי התראה
             stopChats = onSnapshot(query(collection(db, 'chats'), where('members', 'array-contains', user.uid)), (snapshot) => {
                 receiveChats(Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()])), user.uid);
                 updateChatBadge();
@@ -10930,7 +10863,7 @@
     // VERSION משתנה אוטומטית רק כשתוכן האתר השתנה (hook של git), וזהה לקובץ version.txt
     // ההודעה "האתר עודכן" מוצגת רק למי שהאתר היה פתוח אצלו בזמן העדכון
     (function () {
-        var VERSION = '84d57be545ed';
+        var VERSION = 'b3fb82f866d4';
         var TRIED = 'marvelUpdateTried';
         var checking = false;
         // לא מרעננים באמצע כתיבה, הקלטה או עריכת סרט
@@ -11043,181 +10976,16 @@
         window.addEventListener('appinstalled', function () { done(); foot.hidden = true; });
     })();
     </script>
-    <script id="pushUi">
-    (function () {
-        var TYPES = [['msg', '📢 הודעה מהמנהל'], ['chat', '💬 הודעה בצ׳אט'], ['friend', '🤝 בקשת חברות'], ['gift', '🎁 מתנה או מטבעות'], ['challenge', '🕵️ אתגר או סקר חדש'], ['release', '🎬 סרט חדש שיוצא'], ['holiday', '🎊 חג באתר'], ['streak', '🔥 תזכורת לרצף']];
-        var BAR_KEY = 'mcu_push_closed';
-        var ua = navigator.userAgent || '';
-        var ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-        var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
-        var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-        var button = document.getElementById('pushOpen'), key = null, uid = null, mine = null, stop = null;
-        function isOwner() { return typeof isAdminLoggedIn !== 'undefined' && !!isAdminLoggedIn; }
-
-        function ready(fn) { if (window.sharedWatch && window.pushUid) fn(); else setTimeout(function () { ready(fn); }, 500); }
-        function bytes(text) {
-            var raw = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((text.length + 3) % 4));
-            return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
-        }
-        function subKey(endpoint) {
-            var h = 0;
-            for (var i = 0; i < endpoint.length; i++) h = (h * 31 + endpoint.charCodeAt(i)) >>> 0;
-            return 'd' + h.toString(36);
-        }
-        function current() { return navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.pushManager.getSubscription() : null; }); }
-        function enabled() { return supported && Notification.permission === 'granted' && !!(mine && mine.on && mine.here); }
-
-        // שומר את המנוי של המכשיר הזה (וגם מתי נכנסו, בשביל תזכורת הרצף)
-        async function sync(create) {
-            if (!uid || !supported || !key || Notification.permission !== 'granted') return;
-            var owner = null;
-            try { owner = localStorage.getItem('mcu_push_uid'); } catch (e) {}
-            if (!create && owner !== uid) return;
-            var stored = await window.pushRead();
-            if (!stored) return;
-            await navigator.serviceWorker.register('sw.js');
-            var reg = await navigator.serviceWorker.ready;
-            var sub = await reg.pushManager.getSubscription();
-            var wanted = bytes(key);
-            if (sub && sub.options && sub.options.applicationServerKey && new Uint8Array(sub.options.applicationServerKey).join() !== wanted.join()) { await sub.unsubscribe(); sub = null; }
-            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
-            var json = sub.toJSON(), subs = {};
-            subs[subKey(json.endpoint)] = { endpoint: json.endpoint, keys: json.keys };
-            var data = { on: true, subs: subs, lang: window.siteLang === 'en' ? 'en' : 'he', lastOpen: Date.now() };
-            await window.pushSave(data);
-            try { localStorage.setItem('mcu_push_uid', uid); } catch (e) {}
-            mine = Object.assign({}, stored, data, { off: stored.off || [], here: true });
-            shown = ((stored.seen || {})[subKey(json.endpoint)] || []).concat(shown).filter(function (k, i, a) { return a.indexOf(k) === i; }).slice(-40);
-            startLive();
-        }
-        var live = null, liveFor = null, shown = [];
-        function stopLive() { if (live) { live(); live = null; } liveFor = null; }
-        function startLive() {
-            if (!uid || !enabled() || !window.pushLive || liveFor === uid) return;
-            stopLive(); liveFor = uid;
-            live = window.pushLive(uid, function (n) { show(n).catch(function (e) { console.warn('push', e); }); });
-        }
-        async function show(n) {
-            if (!enabled() || (mine.off || []).indexOf(n.type) !== -1) return;
-            var reg = await navigator.serviceWorker.ready;
-            var sub = await reg.pushManager.getSubscription();
-            if (!sub) return;
-            await reg.showNotification(n.title, { body: n.body, tag: n.tag, icon: 'images/icon-192.png', badge: 'images/icon-192.png', data: { url: './' } });
-            // מסמנים שהמכשיר הזה כבר קיבל, כדי שהשולח לא ישלח לו שוב
-            shown = shown.concat(n.key).slice(-40);
-            var seen = {}; seen[subKey(sub.endpoint)] = shown;
-            await window.pushSave({ seen: seen });
-        }
-        async function leave() {
-            stopLive();
-            try { localStorage.removeItem('mcu_push_uid'); } catch (e) {}
-            if (!supported) return;
-            var sub = await current();
-            if (sub) await sub.unsubscribe();
-            if (mine) mine.here = false;
-        }
-
-        function el(tag, css, text) { var n = document.createElement(tag); if (css) n.style.cssText = css; if (text !== undefined) n.textContent = text; return n; }
-        function action(text, color, fn) {
-            var b = el('button', 'width:100%;margin-top:10px;padding:11px;border:0;border-radius:12px;color:#fff;font-weight:900;font-size:15px;cursor:pointer;background:' + color, text);
-            b.type = 'button'; b.onclick = fn; return b;
-        }
-        function open(problem) {
-            var old = document.getElementById('pushModal'); if (old) old.remove();
-            var wrap = el('div', 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:18px'); wrap.id = 'pushModal'; wrap.className = 'fixed';
-            var card = el('div', 'width:100%;max-width:380px;max-height:100%;overflow:auto;background:#151b2b;border:1px solid #334155;border-radius:20px;padding:20px;color:#e2e8f0;text-align:center');
-            card.appendChild(el('div', 'font-weight:900;font-size:19px;margin-bottom:8px', '🔔 התראות'));
-            var note = el('div', 'color:#94a3b8;font-weight:700;font-size:13px;margin-bottom:6px');
-            function say(text) { note.textContent = text; }
-            card.appendChild(note);
-            if (!key) say('ההתראות עוד לא הופעלו.');
-            else if (ios && !standalone) say('באייפון צריך קודם להוסיף את האתר למסך הבית, ולפתוח אותו משם.');
-            else if (!supported) say('הדפדפן הזה לא תומך בהתראות.');
-            else if (Notification.permission === 'denied') say('ההתראות חסומות. צריך לאשר אותן בהגדרות הדפדפן או הטלפון.');
-            else if (!enabled()) {
-                say(problem === true ? 'לא הצלחנו להפעיל. נסו שוב בעוד רגע.' : 'כשהאתר פתוח ההתראות מיידיות. כשהוא סגור יכול להיות עיכוב.');
-                var on = action('🔔 הפעלת התראות', '#b91c1c', async function () {
-                    on.disabled = true;
-                    try {
-                        if ((await Notification.requestPermission()) === 'granted') await sync(true);
-                        hideBar(); open(Notification.permission === 'granted' && !enabled());
-                    } catch (e) { console.warn('push', e); open(true); }
-                });
-                on.id = 'pushOn'; card.appendChild(on);
-            } else {
-                say('ההתראות פועלות במכשיר הזה. אפשר לבחור מה לקבל:');
-                TYPES.forEach(function (t) {
-                    var row = el('label', 'display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid #263247;font-weight:800;text-align:start;cursor:pointer');
-                    var box = el('input', 'width:20px;height:20px;flex:none;accent-color:#dc2626'); box.type = 'checkbox'; box.dataset.type = t[0];
-                    box.checked = (mine.off || []).indexOf(t[0]) === -1;
-                    box.onchange = function () {
-                        var off = (mine.off || []).filter(function (x) { return x !== t[0]; });
-                        if (!box.checked) off.push(t[0]);
-                        mine.off = off; window.pushSave({ off: off }).catch(function () { box.checked = !box.checked; });
-                    };
-                    row.append(box, el('span', '', t[1])); card.appendChild(row);
-                });
-                var test = action('🧪 שליחת התראת בדיקה', '#1d4ed8', function () { window.pushSave({ test: Date.now() }).then(function () { say('נשלח. ההתראה תגיע בהמשך, לפעמים אחרי כמה דקות.'); }); });
-                test.id = 'pushTest'; card.appendChild(test);
-                var off = action('🔕 כיבוי במכשיר הזה', '#475569', async function () { await leave(); open(); });
-                off.id = 'pushOff'; card.appendChild(off);
-            }
-            card.appendChild(action('סגירה', '#334155', function () { wrap.remove(); }));
-            wrap.onclick = function (e) { if (e.target === wrap) wrap.remove(); };
-            wrap.appendChild(card); document.body.appendChild(wrap);
-        }
-
-        var bar = null;
-        function hideBar() { if (bar) { bar.remove(); bar = null; } }
-        function offerBar() {
-            var closed = false, main = document.querySelector('main'), install = document.getElementById('installBar');
-            try { closed = localStorage.getItem(BAR_KEY) === '1'; } catch (e) {}
-            if (bar || closed || !uid || !key || !supported || (ios && !standalone) || Notification.permission !== 'default' || (install && !install.hidden) || !main) return;
-            bar = el('section'); bar.id = 'pushBar';
-            bar.style.cssText = 'display:flex;align-items:center;gap:10px;max-width:640px;width:calc(100% - 24px);box-sizing:border-box;margin:12px auto 0;padding:10px 14px;border-radius:16px;border:1px solid #334155;background:linear-gradient(160deg,#1e293b,#111522);color:#e2e8f0;font-weight:800;font-size:14px';
-            var go = el('button', '', 'הפעלה'); go.type = 'button'; go.className = 'install-open'; go.onclick = function () { open(); };
-            var no = el('button', 'background:transparent;color:#94a3b8;border:0;font-size:18px;cursor:pointer;padding:4px 6px', '✕'); no.type = 'button';
-            no.setAttribute('aria-label', 'סגירה');
-            no.onclick = function () { try { localStorage.setItem(BAR_KEY, '1'); } catch (e) {} hideBar(); };
-            bar.append(el('span', 'flex:1;min-width:0', '🔔 רוצים לקבל התראות?'), go, no);
-            main.parentNode.insertBefore(bar, main);
-        }
-
-        async function account(next) {
-            uid = next; mine = null; key = null; button.hidden = true; hideBar(); stopLive(); shown = [];
-            if (stop) { stop(); stop = null; }
-            if (!uid) return;
-            var owner = null;
-            try { owner = localStorage.getItem('mcu_push_uid'); } catch (e) {}
-            if (owner && owner !== uid) await leave();
-            stop = window.sharedWatch('pushKey', async function (d) {
-                var fresh = (d && d.key) || null;
-                button.hidden = !fresh && !isOwner();
-                if (fresh === key) return;
-                key = fresh;
-                try {
-                    var stored = await window.pushRead();
-                    mine = stored ? Object.assign({ off: [] }, stored) : null;
-                    if (supported && mine) {
-                        var sub = await current();
-                        mine.here = !!(sub && (mine.subs || {})[subKey(sub.endpoint)]);
-                        if (mine.here) await sync(false);
-                    }
-                } catch (e) { console.warn('push', e); }
-                setTimeout(offerBar, 6000);
+    <script id="pushCleanup">
+        // ההתראות הוסרו: מבטלים הרשמה קיימת במכשיר
+        if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (reg) {
+                Promise.resolve(reg.pushManager && reg.pushManager.getSubscription())
+                    .then(function (sub) { return sub && sub.unsubscribe(); })
+                    .then(function () { return reg.unregister(); })
+                    .catch(function () {});
             });
-        }
-        button.addEventListener('click', function () { open(); });
-        document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('#accountSignOut')) leave(); }, true);
-        document.addEventListener('visibilitychange', function () { if (!document.hidden && mine && mine.here) sync(false).catch(function () {}); });
-        ready(function () {
-            setInterval(function () {
-                var next = window.pushUid();
-                if (next !== uid) account(next).catch(function (e) { console.warn('push', e); });
-                else if (uid && isOwner()) button.hidden = false;
-            }, 1500);
-        });
-    })();
+        }).catch(function () {});
     </script>
 </body>
 </html>
